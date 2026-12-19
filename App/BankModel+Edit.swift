@@ -19,9 +19,9 @@ extension BankModel {
         if doRefresh { refreshRow() }
     }
 
-    func tableRow(_ i: Int) -> TableRow? {
+    func tableRow(_ i: Int) -> OtoRow? {
         guard infos.indices.contains(i), let u = entryParams(i) else { return nil }
-        return TableRow(wav: infos[i].wav, alias: infos[i].alias, u: u)
+        return OtoRow(wav: infos[i].wav, alias: infos[i].alias, u: u)
     }
 
     func cellText(_ row: Int, _ col: OtoColumn) -> String { tableRow(row)?.text(col) ?? "" }

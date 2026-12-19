@@ -26,7 +26,7 @@ public struct CellRect: Equatable {
 }
 
 /// Datos de una fila tal como los ve la tabla.
-public struct TableRow: Equatable {
+public struct OtoRow: Equatable {
     public var wav: String      // con extensión, como en oto.ini
     public var alias: String
     public var u: Params
@@ -51,7 +51,7 @@ public enum TableOps {
     // MARK: copiar y pegar (copyCell / pasteCell)
 
     /// Texto del portapapeles: celdas separadas por `separator`, cada fila termina en "\n".
-    public static func copyText(rows: [TableRow], rect: CellRect, separator: String = ",") -> String {
+    public static func copyText(rows: [OtoRow], rect: CellRect, separator: String = ",") -> String {
         var out = ""
         for r in rect.r0...rect.r1 where rows.indices.contains(r) {
             var parts: [String] = []
@@ -95,7 +95,7 @@ public enum TableOps {
     // MARK: búsqueda (doSearchParamNext / Prev)
 
     /// Busca `keyword` en las celdas (wav sin extensión, valores, alias) a partir de `from`, con vuelta al principio.
-    public static func find(rows: [TableRow], keyword: String, full: Bool, from: CellPos, forward: Bool) -> CellPos? {
+    public static func find(rows: [OtoRow], keyword: String, full: Bool, from: CellPos, forward: Bool) -> CellPos? {
         guard !rows.isEmpty, !keyword.isEmpty else { return nil }
         let cols = OtoColumn.allCases.count
         let total = rows.count * cols

@@ -2,10 +2,10 @@ import XCTest
 @testable import OtoCore
 
 final class H5Tests: XCTestCase {
-    private func rows() -> [TableRow] {
-        [TableRow(wav: "a.wav", alias: "あ", u: Params(S: 10, O: 1, P: 3, C: 4, E: -5)),
-         TableRow(wav: "b.wav", alias: "い", u: Params(S: 20, O: 2, P: 30, C: 40, E: 50)),
-         TableRow(wav: "b.wav", alias: "い2", u: Params(S: 21, O: 2.5, P: 31, C: 41, E: 51))]
+    private func rows() -> [OtoRow] {
+        [OtoRow(wav: "a.wav", alias: "あ", u: Params(S: 10, O: 1, P: 3, C: 4, E: -5)),
+         OtoRow(wav: "b.wav", alias: "い", u: Params(S: 20, O: 2, P: 30, C: 40, E: 50)),
+         OtoRow(wav: "b.wav", alias: "い2", u: Params(S: 21, O: 2.5, P: 31, C: 41, E: 51))]
     }
 
     func testCopyTextAndParse() {
