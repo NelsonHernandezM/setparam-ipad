@@ -112,9 +112,9 @@ struct ContentView: View {
                     .keyboardShortcut(.downArrow, modifiers: [])
                 Divider().frame(height: 24)
                 Button { vp.zoom(by: 1 / 1.5) } label: { Image(systemName: "minus.magnifyingglass") }
-                    .keyboardShortcut(.F11)
+                    .keyboardShortcut("-", modifiers: .command)
                 Button { vp.zoom(by: 1.5) } label: { Image(systemName: "plus.magnifyingglass") }
-                    .keyboardShortcut(.F12)
+                    .keyboardShortcut("=", modifiers: .command)
                 Button { vp.fit() } label: { Image(systemName: "arrow.left.and.right") }
             }
             .buttonStyle(.bordered)
