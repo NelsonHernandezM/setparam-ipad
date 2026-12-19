@@ -62,7 +62,7 @@ final class AudioPlayer {
 
     private func prepare(rate: Double) throws {
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playback, mode: .default)
+        try session.setCategory(.playback, mode: .default, options: PrefsStore.load().mixWithOthers ? [.mixWithOthers] : [])
         try session.setPreferredIOBufferDuration(0.005)
         try session.setActive(true)
         if connectedRate != rate {

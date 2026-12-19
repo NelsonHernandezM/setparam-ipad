@@ -33,6 +33,8 @@ public struct Preferences: Codable, Equatable {
 
     // — Vista —
     public var showWhole: Bool = true
+    public var mixWithOthers: Bool = true    // no pausar la música de otras apps al reproducir
+    public var toolbarOrder: [String] = []   // vacío = orden por defecto
     public var lockOthers: Bool = false      // solo se puede arrastrar Left Blank (S)
     public var hideBottom: Bool = false      // oculta campos de parámetros y tabla
     public var waveScale: Int = 32768

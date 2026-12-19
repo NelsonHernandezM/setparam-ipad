@@ -133,60 +133,80 @@ struct ContentView: View {
     private var toolbar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                Button { showImporter = true } label: { Label("Abrir", systemImage: "folder") }
-                Menu {
-                    ForEach(Array(BookmarkStore.recents().enumerated()), id: \.offset) { _, u in
-                        Button(u.lastPathComponent) { model.openFolder(u, remember: false) }
-                    }
-                } label: { Label("Recientes", systemImage: "clock") }
-                Button { model.save() } label: { Label("Guardar", systemImage: "square.and.arrow.down") }
-                    .keyboardShortcut("s", modifiers: .command)
-                    .disabled(!model.dirty)
-                editMenu
-                toolsMenu
-                Toggle(isOn: $model.prefs.lockOthers) { Label("Solo Left Blank", systemImage: model.prefs.lockOthers ? "lock.fill" : "lock.open") }
-                    .toggleStyle(.button)
-                Toggle(isOn: $model.prefs.hideBottom) { Label("Ocultar tabla", systemImage: "rectangle.bottomthird.inset.filled") }
-                    .toggleStyle(.button)
-                Divider().frame(height: 24)
-                Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }
-                    .keyboardShortcut("z", modifiers: .command).disabled(!model.canUndo)
-                Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward") }
-                    .keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!model.canRedo)
-                Divider().frame(height: 24)
-                Button { model.togglePlay() } label: {
-                    Label(model.isPlaying ? "Parar" : "Reproducir", systemImage: model.isPlaying ? "stop.fill" : "play.fill")
+                ForEach(ToolbarLayout.resolve(model.prefs.toolbarOrder), id: \.self) { id in
+                    toolbarItem(id)
                 }
-                .keyboardShortcut(.space, modifiers: [])
-                .disabled(model.sound == nil)
-                Menu {
-                    ForEach(0..<model.presets.count, id: \.self) { i in
-                        Button("Ctrl+F\(i + 1): \(presetName(model.presets[i]))\(i == model.defaultPreset ? "  ✓ predeterminado" : "")") {
-                            model.play(preset: i)
-                        }
-                    }
-                    Divider()
-                    Button("Archivo completo") { model.playWhole() }
-                } label: { Label("Rango", systemImage: "waveform.path") }
-                    .disabled(model.sound == nil)
-                Button { model.playUttTiming() } label: { Label("F8", systemImage: "metronome") }
-                    .disabled(model.sound == nil)
-                Divider().frame(height: 24)
-                Button { model.selectPrevious() } label: { Image(systemName: "chevron.up") }
-                    .keyboardShortcut(.upArrow, modifiers: [])
-                Button { model.selectNext() } label: { Image(systemName: "chevron.down") }
-                    .keyboardShortcut(.downArrow, modifiers: [])
-                Divider().frame(height: 24)
-                Button { vp.zoom(by: 1 / 1.5) } label: { Image(systemName: "minus.magnifyingglass") }
-                    .keyboardShortcut("-", modifiers: .command)
-                Button { vp.zoom(by: 1.5) } label: { Image(systemName: "plus.magnifyingglass") }
-                    .keyboardShortcut("=", modifiers: .command)
-                Button { vp.fit() } label: { Image(systemName: "arrow.left.and.right") }
-                Divider().frame(height: 24)
-                Button { showSettings = true } label: { Image(systemName: "gearshape") }
             }
             .buttonStyle(.bordered)
             .labelStyle(.titleAndIcon)
+        }
+    }
+
+    @ViewBuilder private func toolbarItem(_ id: String) -> some View {
+        switch id {
+        case "open":
+            Button { showImporter = true } label: { Label("Abrir", systemImage: "folder") }
+        case "recents":
+            Menu {
+                ForEach(Array(BookmarkStore.recents().enumerated()), id: \.offset) { _, u in
+                    Button(u.lastPathComponent) { model.openFolder(u, remember: false) }
+                }
+            } label: { Label("Recientes", systemImage: "clock") }
+        case "save":
+            Button { model.save() } label: { Label("Guardar", systemImage: "square.and.arrow.down") }
+                .keyboardShortcut("s", modifiers: .command)
+                .disabled(!model.dirty)
+        case "edit": editMenu
+        case "tools": toolsMenu
+        case "lock":
+            Toggle(isOn: $model.prefs.lockOthers) { Label("Solo Left Blank", systemImage: model.prefs.lockOthers ? "lock.fill" : "lock.open") }
+                .toggleStyle(.button)
+        case "hide":
+            Toggle(isOn: $model.prefs.hideBottom) { Label("Ocultar tabla", systemImage: "rectangle.bottomthird.inset.filled") }
+                .toggleStyle(.button)
+        case "undo":
+            Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }
+                .keyboardShortcut("z", modifiers: .command).disabled(!model.canUndo)
+        case "redo":
+            Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward") }
+                .keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!model.canRedo)
+        case "play":
+            Button { model.togglePlay() } label: {
+                Label(model.isPlaying ? "Parar" : "Reproducir", systemImage: model.isPlaying ? "stop.fill" : "play.fill")
+            }
+            .keyboardShortcut(.space, modifiers: [])
+            .disabled(model.sound == nil)
+        case "range":
+            Menu {
+                ForEach(0..<model.presets.count, id: \.self) { i in
+                    Button("Ctrl+F\(i + 1): \(presetName(model.presets[i]))\(i == model.defaultPreset ? "  ✓ predeterminado" : "")") {
+                        model.play(preset: i)
+                    }
+                }
+                Divider()
+                Button("Archivo completo") { model.playWhole() }
+            } label: { Label("Rango", systemImage: "waveform.path") }
+                .disabled(model.sound == nil)
+        case "f8":
+            Button { model.playUttTiming() } label: { Label("F8", systemImage: "metronome") }
+                .disabled(model.sound == nil)
+        case "prev":
+            Button { model.selectPrevious() } label: { Image(systemName: "chevron.up") }
+                .keyboardShortcut(.upArrow, modifiers: [])
+        case "next":
+            Button { model.selectNext() } label: { Image(systemName: "chevron.down") }
+                .keyboardShortcut(.downArrow, modifiers: [])
+        case "zoomOut":
+            Button { vp.zoom(by: 1 / 1.5) } label: { Image(systemName: "minus.magnifyingglass") }
+                .keyboardShortcut("-", modifiers: .command)
+        case "zoomIn":
+            Button { vp.zoom(by: 1.5) } label: { Image(systemName: "plus.magnifyingglass") }
+                .keyboardShortcut("=", modifiers: .command)
+        case "fit":
+            Button { vp.fit() } label: { Image(systemName: "arrow.left.and.right") }
+        case "settings":
+            Button { showSettings = true } label: { Image(systemName: "gearshape") }
+        default: EmptyView()
         }
     }
 

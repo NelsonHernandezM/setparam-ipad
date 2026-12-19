@@ -17,6 +17,7 @@ struct SettingsView: View {
                 editing
                 playback
                 uttTiming
+                audioSection
                 files
                 view
                 analysis
@@ -118,6 +119,13 @@ struct SettingsView: View {
         }
     }
 
+    private var audioSection: some View {
+        Section("Audio y botones") {
+            Toggle("Mezclar con la música de otras apps (no pausarla al reproducir)", isOn: $model.prefs.mixWithOthers)
+            NavigationLink("Orden de los botones de la barra") { ToolbarOrderView(model: model) }
+        }
+    }
+
     private var analysis: some View {
         Group {
             Section("Espectrograma / potencia / F0") {
@@ -144,5 +152,33 @@ struct SettingsView: View {
                 Picker("Unidad", selection: $model.prefs.f0Unit) { Text("semitone").tag("semitone"); Text("Hz").tag("Hz") }
             }
         }
+    }
+}
+
+struct ToolbarOrderView: View {
+    @ObservedObject var model: BankModel
+    private static let names: [String: String] = [
+        "open": "Abrir", "recents": "Recientes", "save": "Guardar", "edit": "Edit (menú)", "tools": "Tools (menú)",
+        "lock": "Solo Left Blank (candado)", "hide": "Ocultar tabla", "undo": "Deshacer", "redo": "Rehacer",
+        "play": "Reproducir / Parar", "range": "Rango de reproducción", "f8": "F8 (timing)", "prev": "Fila anterior",
+        "next": "Fila siguiente", "zoomOut": "Alejar", "zoomIn": "Acercar", "fit": "Ajustar al ancho", "settings": "Ajustes (engranaje)"
+    ]
+
+    var body: some View {
+        List {
+            ForEach(ToolbarLayout.resolve(model.prefs.toolbarOrder), id: \.self) { id in
+                Text(Self.names[id] ?? id)
+            }
+            .onMove { from, to in
+                var o = ToolbarLayout.resolve(model.prefs.toolbarOrder)
+                o.move(fromOffsets: from, toOffset: to)
+                model.prefs.toolbarOrder = o
+            }
+            Section {
+                Button("Restaurar orden original", role: .destructive) { model.prefs.toolbarOrder = [] }
+            }
+        }
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle("Orden de los botones")
     }
 }

@@ -231,3 +231,23 @@ final class H7Tests: XCTestCase {
         let w = Analysis.colorMap("color2", 0); XCTAssertEqual(w.r, 1); XCTAssertEqual(w.g, 1)
     }
 }
+
+final class ToolbarLayoutTests: XCTestCase {
+    func testResolve() {
+        XCTAssertEqual(ToolbarLayout.resolve([]), ToolbarLayout.defaultOrder)
+        let r = ToolbarLayout.resolve(["play", "zzz", "open", "play"])
+        XCTAssertEqual(Array(r.prefix(2)), ["play", "open"])
+        XCTAssertEqual(r.count, ToolbarLayout.defaultOrder.count)
+        XCTAssertEqual(Set(r), Set(ToolbarLayout.defaultOrder))
+    }
+
+    func testPrefsRoundTripKeepsNewFields() {
+        var p = Preferences()
+        XCTAssertTrue(p.mixWithOthers)
+        p.mixWithOthers = false
+        p.toolbarOrder = ["settings", "open"]
+        let q = Preferences.decode(p.encoded())
+        XCTAssertFalse(q.mixWithOthers)
+        XCTAssertEqual(q.toolbarOrder, ["settings", "open"])
+    }
+}
