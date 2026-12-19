@@ -117,6 +117,7 @@ struct AnalysisPanels: View {
             }
         }
         .frame(height: height)
+        .modifier(MarkerGestures(model: model, vp: vp, labels: false))
         .clipShape(RoundedRectangle(cornerRadius: 3))
         .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.gray.opacity(0.5)))
         .overlay(alignment: .topLeading) { if store.busy { ProgressView().scaleEffect(0.6).padding(4) } }

@@ -99,9 +99,11 @@ struct ContentView: View {
             WaveformView(model: model, vp: vp)
                 .frame(minHeight: 220)
             AnalysisPanels(model: model, vp: vp)
-            paramFields
-            ParamTableView(model: model)
-                .frame(minHeight: 150, maxHeight: 280)
+            if !model.prefs.hideBottom {
+                paramFields
+                ParamTableView(model: model)
+                    .frame(minHeight: 150, maxHeight: 280)
+            }
             HStack {
                 Text(model.status).font(.footnote).foregroundColor(.secondary).lineLimit(1)
                 if model.loading { ProgressView().scaleEffect(0.7) }
@@ -126,6 +128,10 @@ struct ContentView: View {
                     .disabled(!model.dirty)
                 editMenu
                 toolsMenu
+                Toggle(isOn: $model.prefs.lockOthers) { Label("Solo Left Blank", systemImage: model.prefs.lockOthers ? "lock.fill" : "lock.open") }
+                    .toggleStyle(.button)
+                Toggle(isOn: $model.prefs.hideBottom) { Label("Ocultar tabla", systemImage: "rectangle.bottomthird.inset.filled") }
+                    .toggleStyle(.button)
                 Divider().frame(height: 24)
                 Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }
                     .keyboardShortcut("z", modifiers: .command).disabled(!model.canUndo)
@@ -230,6 +236,7 @@ struct ContentView: View {
         HStack(spacing: 10) {
             ForEach([ParamKind.S, .C, .E, .P, .O], id: \.rawValue) { k in
                 ParamField(kind: k, model: model)
+                    .disabled(model.prefs.lockOthers && k != .S)
             }
         }
         .disabled(model.row == nil)

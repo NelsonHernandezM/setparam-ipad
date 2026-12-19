@@ -33,6 +33,8 @@ public struct Preferences: Codable, Equatable {
 
     // — Vista —
     public var showWhole: Bool = true
+    public var lockOthers: Bool = false      // solo se puede arrastrar Left Blank (S)
+    public var hideBottom: Bool = false      // oculta campos de parámetros y tabla
     public var waveScale: Int = 32768
     public var zoomRate: Int = 100
     public var timeUnitBar: Bool = false            // "Sec." o "Bar"

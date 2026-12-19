@@ -53,15 +53,6 @@ struct WaveformView: View {
     @ObservedObject var model: BankModel
     @ObservedObject var vp: Viewport
 
-    private struct DragState {
-        var kind: ParamKind?
-        var markerSec: Double
-        var startX: CGFloat
-        var startScroll: Double
-    }
-    @State private var drag: DragState? = nil
-    @State private var pinchStart: Double? = nil
-    @State private var pinchAnchor: Double = 0
 
     private let rulerH: CGFloat = 22
 
@@ -72,9 +63,7 @@ struct WaveformView: View {
                     draw(&ctx, size: size)
                 }
             }
-            .contentShape(Rectangle())
-            .gesture(dragGesture)
-            .simultaneousGesture(pinchGesture)
+            .modifier(MarkerGestures(model: model, vp: vp, labels: true))
             .onAppear { sync(geo.size) }
             .onChange(of: geo.size) { sync($0) }
             .onChange(of: model.sound?.samples.count) { _ in
@@ -91,76 +80,6 @@ struct WaveformView: View {
         vp.width = Double(size.width)
         vp.duration = model.sound?.duration ?? 0
         vp.scroll = vp.clampScroll(vp.scroll)
-    }
-
-    // MARK: gestos
-
-    private func hitMarker(at p: CGPoint) -> (ParamKind, Double)? {
-        guard let r = model.row else { return nil }
-        let eff = vp.effective
-        var best: (ParamKind, Double, CGFloat)? = nil
-        for k in ParamKind.allCases {
-            let x = CGFloat((r.s[k] - vp.scroll) * eff)
-            let dx = abs(x - p.x)
-            // etiquetas a la derecha del marcador; zona táctil de ±28 pt y a la altura de su etiqueta
-            let labelDX = p.x - x
-            let near = dx <= 28 || (labelDX > 0 && labelDX < 90 && abs(p.y - (markerLabelY[k] ?? 12)) < 12)
-            guard near else { continue }
-            let score = dx + 0.6 * abs(p.y - (markerLabelY[k] ?? 12)) / 4
-            if best == nil || score < best!.2 { best = (k, r.s[k], score) }
-        }
-        return best.map { ($0.0, $0.1) }
-    }
-
-    private var dragGesture: some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { v in
-                var d = drag
-                if d == nil {
-                    if let hit = hitMarker(at: v.startLocation) {
-                        model.beginDrag()
-                        d = DragState(kind: hit.0, markerSec: hit.1, startX: v.startLocation.x, startScroll: vp.scroll)
-                    } else if model.prefs.timingAdjMode && model.row != nil {
-                        // modo de ajuste de timing: el toque es como mantener F3 (Preutterance sigue al dedo)
-                        model.beginDrag()
-                        let sec = vp.scroll + Double(v.startLocation.x) / vp.effective
-                        d = DragState(kind: .P, markerSec: sec, startX: v.startLocation.x, startScroll: vp.scroll)
-                    } else {
-                        d = DragState(kind: nil, markerSec: 0, startX: v.startLocation.x, startScroll: vp.scroll)
-                    }
-                    drag = d
-                }
-                guard let st = d else { return }
-                let eff = vp.effective
-                if let k = st.kind {
-                    model.drag(k, toSeconds: st.markerSec + Double(v.location.x - st.startX) / eff)
-                } else {
-                    vp.scroll = vp.clampScroll(st.startScroll - Double(v.location.x - st.startX) / eff)
-                }
-            }
-            .onEnded { v in
-                defer { drag = nil }
-                guard let st = drag else { return }
-                if let k = st.kind {
-                    model.endDrag(k)
-                } else if abs(v.translation.width) < 6 && abs(v.translation.height) < 6 {
-                    model.clickPlay(at: vp.scroll + Double(v.location.x) / vp.effective)
-                }
-            }
-    }
-
-    private var pinchGesture: some Gesture {
-        MagnificationGesture()
-            .onChanged { scale in
-                if pinchStart == nil {
-                    pinchStart = vp.effective
-                    pinchAnchor = vp.scroll + (vp.width / 2) / vp.effective
-                }
-                let new = min(max(vp.fitPPS, (pinchStart ?? 1) * Double(scale)), 400_000)
-                vp.pps = new
-                vp.scroll = vp.clampScroll(pinchAnchor - (vp.width / 2) / new)
-            }
-            .onEnded { _ in pinchStart = nil }
     }
 
     // MARK: dibujo
@@ -254,5 +173,96 @@ struct WaveformView: View {
             }
             t += step
         }
+    }
+}
+
+/// Arrastre de marcadores, desplazamiento, clic para reproducir y zoom por pellizco. Se usa en la onda y en los paneles.
+struct MarkerGestures: ViewModifier {
+    @ObservedObject var model: BankModel
+    @ObservedObject var vp: Viewport
+    let labels: Bool
+    private struct DragState {
+        var kind: ParamKind?
+        var markerSec: Double
+        var startX: CGFloat
+        var startScroll: Double
+    }
+    @State private var drag: DragState? = nil
+    @State private var pinchStart: Double? = nil
+    @State private var pinchAnchor: Double = 0
+
+    func body(content: Content) -> some View {
+        content.contentShape(Rectangle()).gesture(dragGesture).simultaneousGesture(pinchGesture)
+    }
+
+    
+    private func hitMarker(at p: CGPoint) -> (ParamKind, Double)? {
+        guard let r = model.row else { return nil }
+        let lock = model.prefs.lockOthers
+        let eff = vp.effective
+        var best: (ParamKind, Double, CGFloat)? = nil
+        for k in ParamKind.allCases {
+            if lock && k != .S { continue }
+            let x = CGFloat((r.s[k] - vp.scroll) * eff)
+            let dx = abs(x - p.x)
+            // etiquetas a la derecha del marcador; zona táctil de ±28 pt y a la altura de su etiqueta
+            let labelDX = p.x - x
+            let near = dx <= 28 || (labels && labelDX > 0 && labelDX < 90 && abs(p.y - (markerLabelY[k] ?? 12)) < 12)
+            guard near else { continue }
+            let score = dx + (labels ? 0.6 * abs(p.y - (markerLabelY[k] ?? 12)) / 4 : 0)
+            if best == nil || score < best!.2 { best = (k, r.s[k], score) }
+        }
+        return best.map { ($0.0, $0.1) }
+    }
+
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { v in
+                var d = drag
+                if d == nil {
+                    if let hit = hitMarker(at: v.startLocation) {
+                        model.beginDrag()
+                        d = DragState(kind: hit.0, markerSec: hit.1, startX: v.startLocation.x, startScroll: vp.scroll)
+                    } else if model.prefs.timingAdjMode && !model.prefs.lockOthers && model.row != nil {
+                        // modo de ajuste de timing: el toque es como mantener F3 (Preutterance sigue al dedo)
+                        model.beginDrag()
+                        let sec = vp.scroll + Double(v.startLocation.x) / vp.effective
+                        d = DragState(kind: .P, markerSec: sec, startX: v.startLocation.x, startScroll: vp.scroll)
+                    } else {
+                        d = DragState(kind: nil, markerSec: 0, startX: v.startLocation.x, startScroll: vp.scroll)
+                    }
+                    drag = d
+                }
+                guard let st = d else { return }
+                let eff = vp.effective
+                if let k = st.kind {
+                    model.drag(k, toSeconds: st.markerSec + Double(v.location.x - st.startX) / eff)
+                } else {
+                    vp.scroll = vp.clampScroll(st.startScroll - Double(v.location.x - st.startX) / eff)
+                }
+            }
+            .onEnded { v in
+                defer { drag = nil }
+                guard let st = drag else { return }
+                if let k = st.kind {
+                    model.endDrag(k)
+                } else if abs(v.translation.width) < 6 && abs(v.translation.height) < 6 {
+                    model.clickPlay(at: vp.scroll + Double(v.location.x) / vp.effective)
+                }
+            }
+    }
+
+    private var pinchGesture: some Gesture {
+        MagnificationGesture()
+            .onChanged { scale in
+                if pinchStart == nil {
+                    pinchStart = vp.effective
+                    pinchAnchor = vp.scroll + (vp.width / 2) / vp.effective
+                }
+                let new = min(max(vp.fitPPS, (pinchStart ?? 1) * Double(scale)), 400_000)
+                vp.pps = new
+                vp.scroll = vp.clampScroll(pinchAnchor - (vp.width / 2) / new)
+            }
+            .onEnded { _ in pinchStart = nil }
     }
 }
