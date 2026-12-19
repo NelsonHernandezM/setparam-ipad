@@ -1,0 +1,350 @@
+import SwiftUI
+import OtoCore
+
+struct EntryInfo: Identifiable {
+    let id: Int          // posición en `infos`
+    let line: Int        // índice en OtoFile.lines
+    let wav: String
+    let alias: String
+    var wavExists: Bool
+}
+
+@MainActor
+final class BankModel: ObservableObject {
+    // Lista y selección
+    @Published var folderName = ""
+    @Published var infos: [EntryInfo] = []
+    @Published var selected: Int? = nil
+    @Published var revision = 0               // sube al confirmar cambios (refresca tabla/lista)
+    @Published var row: ParamRow? = nil       // fila en edición (cambia en vivo al arrastrar)
+    @Published var sound: LoadedSound? = nil
+    @Published var loading = false
+    @Published var status = "Abre una carpeta de banco de voz."
+    @Published var dirty = false
+    @Published var isPlaying = false
+    @Published var canUndo = false
+    @Published var canRedo = false
+    @Published var pendingDraft: String? = nil
+
+    // Opciones (H4 las lee de preferencias persistentes)
+    @Published var settings = EditSettings()
+    @Published var presets = PlayRange.factoryPresets
+    @Published var defaultPreset = PlayRange.defaultPresetIndex
+    @Published var clickPlayRangeMode = true
+
+    let player = AudioPlayer()
+    let history = UndoHistory()
+
+    private var file = OtoFile()
+    private(set) var folderURL: URL?
+    private var scoped: URL?
+    private var otoURL: URL?
+    private var cache: [String: LoadedSound] = [:]
+    private var cacheOrder: [String] = []
+    private var loadTask: Task<Void, Never>?
+    private var backedUpThisSession = false
+    private var dragBefore: Params?
+
+    // MARK: abrir
+
+    func openFolder(_ url: URL, remember: Bool = true) {
+        scoped?.stopAccessingSecurityScopedResource()
+        let ok = url.startAccessingSecurityScopedResource()
+        scoped = ok ? url : nil
+        folderURL = url
+        folderName = url.lastPathComponent
+        if remember { BookmarkStore.remember(url) }
+        cache.removeAll(); cacheOrder.removeAll()
+        history.clear(); refreshUndoFlags()
+        backedUpThisSession = false
+        selected = nil; row = nil; sound = nil
+        player.stop(); isPlaying = false
+
+        let fm = FileManager.default
+        let names = (try? fm.contentsOfDirectory(atPath: url.path)) ?? []
+        let wavSet = Set(names.map { $0.lowercased() })
+        let otoName = names.first { $0.lowercased() == "oto.ini" }
+        guard let otoName else {
+            file = OtoFile(); infos = []
+            status = "No hay oto.ini en esta carpeta."
+            otoURL = url.appendingPathComponent("oto.ini")
+            return
+        }
+        otoURL = url.appendingPathComponent(otoName)
+        do {
+            let data = try Data(contentsOf: otoURL!)
+            file = OtoFile.parse(data)
+        } catch {
+            status = "No se pudo leer oto.ini: \(error.localizedDescription)"
+            file = OtoFile(); infos = []
+            return
+        }
+        rebuildInfos(wavSet: wavSet)
+        dirty = false
+        let enc: String
+        switch file.sourceEncoding { case .utf8: enc = "UTF-8"; case .utf8BOM: enc = "UTF-8 (BOM)"; case .shiftJIS: enc = "Shift-JIS" }
+        status = "\(infos.count) entradas · codificación \(enc)"
+        checkDraft()
+        if !infos.isEmpty { select(0) }
+    }
+
+    func reopenLast() {
+        if let url = BookmarkStore.mostRecent() { openFolder(url, remember: false) }
+    }
+
+    private func rebuildInfos(wavSet: Set<String>) {
+        var out: [EntryInfo] = []
+        for (i, l) in file.lines.enumerated() {
+            if case .entry(let e) = l {
+                out.append(EntryInfo(id: out.count, line: i, wav: e.wav, alias: e.alias,
+                                     wavExists: wavSet.contains(e.wav.lowercased())))
+            }
+        }
+        infos = out
+    }
+
+    func entryParams(_ index: Int) -> Params? {
+        guard infos.indices.contains(index), case .entry(let e) = file.lines[infos[index].line] else { return nil }
+        return e.u
+    }
+
+    // MARK: selección y carga de audio
+
+    func select(_ index: Int) {
+        guard infos.indices.contains(index) else { return }
+        player.stop(); isPlaying = false
+        selected = index
+        let info = infos[index]
+        loadTask?.cancel()
+        if let c = cache[info.wav.lowercased()] {
+            didLoad(c, index: index)
+            return
+        }
+        guard let folder = folderURL, info.wavExists else {
+            sound = nil; row = nil
+            status = "Falta el wav: \(info.wav)"
+            return
+        }
+        let url = folder.appendingPathComponent(info.wav)
+        loading = true
+        loadTask = Task {
+            let result: LoadedSound? = await Task.detached(priority: .userInitiated) {
+                try? WavLoader.load(url: url)
+            }.value
+            if Task.isCancelled { return }
+            self.loading = false
+            guard self.selected == index else { return }
+            if let s = result {
+                self.cache[info.wav.lowercased()] = s
+                self.cacheOrder.append(info.wav.lowercased())
+                while self.cacheOrder.count > 12 { self.cache[self.cacheOrder.removeFirst()] = nil }
+                self.didLoad(s, index: index)
+            } else {
+                self.sound = nil; self.row = nil
+                self.status = "No se pudo leer el wav: \(info.wav)"
+            }
+        }
+    }
+
+    private func didLoad(_ s: LoadedSound, index: Int) {
+        sound = s
+        if let u = entryParams(index) { row = ParamRow(u: u, sndLength: s.duration) }
+    }
+
+    func selectNext() { if let s = selected { select(min(infos.count - 1, s + 1)) } }
+    func selectPrevious() { if let s = selected { select(max(0, s - 1)) } }
+
+    // MARK: edición
+
+    private func commitRow(label: String, before: Params) {
+        guard let sel = selected, let r = row, infos.indices.contains(sel) else { return }
+        let line = infos[sel].line
+        guard case .entry(var e) = file.lines[line] else { return }
+        e.u = r.u
+        file.lines[line] = .entry(e)
+        history.record(UndoRecord(label: label, changes: [EntryChange(line: line, before: before, after: r.u)]))
+        refreshUndoFlags()
+        dirty = true
+        revision += 1
+        saveDraft()
+    }
+
+    /// Inicio de un arrastre de marcador.
+    func beginDrag() { dragBefore = row?.u }
+
+    /// Mueve un parámetro durante el arrastre (solo actualiza `row`; se confirma en endDrag).
+    func drag(_ kind: ParamKind, toSeconds sec: Double) {
+        guard var r = row else { return }
+        r.setParam(kind, atSeconds: sec, settings: settings)
+        row = r
+    }
+
+    func endDrag(_ kind: ParamKind) {
+        if let before = dragBefore { commitRow(label: "Move \(kind)", before: before) }
+        dragBefore = nil
+    }
+
+    /// Edición numérica (ms, como en oto.ini). Igual que la tabla de SetParam: sin límites duros.
+    func setValue(_ kind: ParamKind, ms: Double) {
+        guard var r = row, ms.isFinite else { return }
+        let before = r.u
+        r.u[kind] = cut3(ms)
+        r.updateS()
+        row = r
+        commitRow(label: "Edit \(kind)", before: before)
+    }
+
+    func undo() {
+        guard let rec = history.popUndo() else { return }
+        apply(rec.changes.map { ($0.line, $0.before) })
+        refreshUndoFlags()
+    }
+
+    func redo() {
+        guard let rec = history.popRedo() else { return }
+        apply(rec.changes.map { ($0.line, $0.after) })
+        refreshUndoFlags()
+    }
+
+    private func apply(_ items: [(Int, Params)]) {
+        for (line, u) in items {
+            guard case .entry(var e) = file.lines[line] else { continue }
+            e.u = u
+            file.lines[line] = .entry(e)
+            if let idx = infos.firstIndex(where: { $0.line == line }), idx == selected, let s = sound {
+                row = ParamRow(u: u, sndLength: s.duration)
+            }
+        }
+        dirty = true
+        revision += 1
+        saveDraft()
+        if let last = items.last, let idx = infos.firstIndex(where: { $0.line == last.0 }), idx != selected {
+            select(idx)
+        }
+    }
+
+    private func refreshUndoFlags() { canUndo = history.canUndo; canRedo = history.canRedo }
+
+    // MARK: reproducción
+
+    func play(preset index: Int) {
+        guard let r = row, let s = sound, presets.indices.contains(index) else { return }
+        if let rg = PlayRange.sampleRange(presets[index], s: r.s, sndLength: s.duration,
+                                          sampleRate: s.sampleRate, sampleCount: s.samples.count) {
+            start(s, rg.start, rg.end)
+        }
+    }
+
+    func playDefault() { play(preset: defaultPreset) }
+
+    func playWhole() {
+        guard let s = sound else { return }
+        start(s, 0, s.samples.count)
+    }
+
+    func playSeconds(_ a: Double, _ b: Double) {
+        guard let s = sound else { return }
+        let i = max(0, min(s.samples.count, Int(s.sampleRate * a)))
+        let j = max(0, min(s.samples.count, Int(s.sampleRate * b)))
+        start(s, i, j)
+    }
+
+    func clickPlay(at sec: Double) {
+        guard clickPlayRangeMode, let r = row, let s = sound else { return }
+        let rg = PlayRange.clickRange(at: sec, s: r.s, sndLength: s.duration)
+        playSeconds(rg.start, rg.end)
+    }
+
+    func togglePlay() {
+        if isPlaying { stopPlayback() } else { playDefault() }
+    }
+
+    func stopPlayback() { player.stop(); isPlaying = false }
+
+    private func start(_ s: LoadedSound, _ a: Int, _ b: Int) {
+        guard b > a else { return }
+        isPlaying = true
+        player.play(s, from: a, to: b) { [weak self] in self?.isPlaying = false }
+    }
+
+    // MARK: guardar
+
+    func save() {
+        guard let url = otoURL else { return }
+        do {
+            if !backedUpThisSession, FileManager.default.fileExists(atPath: url.path) {
+                let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
+                let bak = url.deletingLastPathComponent().appendingPathComponent("oto.ini.bak-\(f.string(from: Date()))")
+                try FileManager.default.copyItem(at: url, to: bak)
+                backedUpThisSession = true
+            }
+            try file.data().write(to: url, options: .atomic)
+            dirty = false
+            clearDraft()
+            status = "Guardado oto.ini (UTF-8)"
+        } catch {
+            status = "Error al guardar: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: borrador (recuperación tras cerrar la app)
+
+    private var draftURL: URL? {
+        guard let f = folderURL else { return nil }
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("drafts", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var h: UInt64 = 14695981039346656037   // FNV-1a: estable entre ejecuciones (hashValue no lo es)
+        for b in f.path.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+        let key = String(h, radix: 16)
+        return dir.appendingPathComponent("\(key).oto.draft")
+    }
+
+    private func saveDraft() {
+        guard let d = draftURL else { return }
+        try? file.data().write(to: d, options: .atomic)
+    }
+
+    private func clearDraft() { if let d = draftURL { try? FileManager.default.removeItem(at: d) } }
+
+    private func checkDraft() {
+        guard let d = draftURL, let data = try? Data(contentsOf: d), data != file.data() else { return }
+        pendingDraft = "Hay cambios sin guardar de una sesión anterior. ¿Recuperarlos?"
+    }
+
+    func restoreDraft() {
+        guard let d = draftURL, let data = try? Data(contentsOf: d) else { return }
+        file = OtoFile.parse(data)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folderURL?.path ?? "")) ?? []
+        rebuildInfos(wavSet: Set(names.map { $0.lowercased() }))
+        dirty = true
+        pendingDraft = nil
+        revision += 1
+        if let s = selected ?? (infos.isEmpty ? nil : 0) { select(min(s, infos.count - 1)) }
+    }
+
+    func discardDraft() { clearDraft(); pendingDraft = nil }
+}
+
+enum BookmarkStore {
+    private static let key = "recentBookmarks"
+
+    static func remember(_ url: URL) {
+        guard let data = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) else { return }
+        var list = (UserDefaults.standard.array(forKey: key) as? [Data]) ?? []
+        list.removeAll { resolve($0)?.path == url.path }
+        list.insert(data, at: 0)
+        UserDefaults.standard.set(Array(list.prefix(30)), forKey: key)
+    }
+
+    static func resolve(_ data: Data) -> URL? {
+        var stale = false
+        return try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
+    }
+
+    static func recents() -> [URL] {
+        ((UserDefaults.standard.array(forKey: key) as? [Data]) ?? []).compactMap { resolve($0) }
+    }
+
+    static func mostRecent() -> URL? { recents().first }
+}
