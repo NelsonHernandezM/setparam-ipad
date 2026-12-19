@@ -29,6 +29,10 @@ struct ContentView: View {
                 .navigationTitle(model.folderName.isEmpty ? "SetParam Pad" : model.folderName)
         } detail: {
             editor
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarLeading) { currentName }
+                }
         }
         .navigationSplitViewStyle(.balanced)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.folder]) { result in
@@ -112,6 +116,18 @@ struct ContentView: View {
             }
         }
         .padding(10)
+    }
+
+    /// Wav y alias de la fila en edición, junto al botón de la lista.
+    @ViewBuilder private var currentName: some View {
+        if let s = model.selected, model.infos.indices.contains(s) {
+            let i = model.infos[s]
+            HStack(spacing: 8) {
+                Text(i.alias.isEmpty ? i.wav : i.alias).font(.headline).lineLimit(1)
+                if !i.alias.isEmpty { Text(i.wav).font(.subheadline).foregroundColor(.secondary).lineLimit(1) }
+                Text("\(s + 1)/\(model.infos.count)").font(.caption).foregroundColor(.secondary)
+            }
+        }
     }
 
     private var toolbar: some View {
