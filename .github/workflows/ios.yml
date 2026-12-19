@@ -1,0 +1,43 @@
+name: iOS build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test-core:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: swift test (OtoCore)
+        run: swift test
+
+  build-ipa:
+    runs-on: macos-15
+    needs: test-core
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project SetParamPad.xcodeproj -scheme SetParamPad \
+            -sdk iphoneos -configuration Release -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -n 60
+      - name: Package IPA
+        run: |
+          APP=$(find build/Build/Products -name "SetParamPad.app" -maxdepth 3 | head -n 1)
+          test -n "$APP"
+          rm -rf Payload SetParamPad.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry SetParamPad.ipa Payload
+          unzip -l SetParamPad.ipa | head -n 20
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SetParamPad-unsigned-ipa
+          path: SetParamPad.ipa

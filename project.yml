@@ -1,0 +1,36 @@
+name: SetParamPad
+options:
+  bundleIdPrefix: com.setparampad
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  OtoCore:
+    path: .
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  SetParamPad:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: OtoCore
+        product: OtoCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: SetParam Pad
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UILaunchScreen: {}
+        UIRequiresFullScreen: false
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIDeviceFamily: [2]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.setparampad.app
+        TARGETED_DEVICE_FAMILY: "2"
+        GENERATE_INFOPLIST_FILE: NO
