@@ -310,7 +310,10 @@ public extension OtoFile {
         }
     }
 
-    struct MergeResult: Equatable { public var updated = 0, appended = 0, missingWav = [String]() }
+    struct MergeResult: Equatable {
+        public var updated = 0, appended = 0, missingWav = [String]()
+        public init() {}
+    }
 
     /// mergeParamFile: actualiza las entradas con el mismo wav y alias y añade las nuevas junto a las de su wav.
     mutating func merge(_ other: OtoFile, wavExists: (String) -> Bool) -> MergeResult {
