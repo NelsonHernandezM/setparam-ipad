@@ -24,7 +24,7 @@ extension BankModel {
         return TableRow(wav: infos[i].wav, alias: infos[i].alias, u: u)
     }
 
-    func cellText(_ row: Int, _ col: TableColumn) -> String { tableRow(row)?.text(col) ?? "" }
+    func cellText(_ row: Int, _ col: OtoColumn) -> String { tableRow(row)?.text(col) ?? "" }
 
     var selectionRect: CellRect? {
         guard let a = cellAnchor, let b = cellCursor else { return nil }
@@ -57,7 +57,7 @@ extension BankModel {
             guard case .entry(var e) = file.lines[line] else { continue }
             let before = e.u
             for c in lo...hi {
-                guard let k = TableColumn(rawValue: c)?.kind else { continue }
+                guard let k = OtoColumn(rawValue: c)?.kind else { continue }
                 if let nv = CellChange.apply(current: e.u[k], mode: mode, value: value,
                                              restriction: restriction, restrictionValue: restrictionValue) {
                     e.u[k] = nv
@@ -96,7 +96,7 @@ extension BankModel {
         var changes: [EntryChange] = []
         var aliasChanged = false
         for (pos, text) in values {
-            guard infos.indices.contains(pos.row), let col = TableColumn(rawValue: pos.col) else { continue }
+            guard infos.indices.contains(pos.row), let col = OtoColumn(rawValue: pos.col) else { continue }
             let line = infos[pos.row].line
             guard case .entry(var e) = file.lines[line] else { continue }
             let before = e.u

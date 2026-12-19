@@ -1,7 +1,7 @@
 import Foundation
 
 /// Columnas de la tabla de parámetros de SetParam (mismo orden que `paramU`).
-public enum TableColumn: Int, CaseIterable {
+public enum OtoColumn: Int, CaseIterable {
     case wav = 0, S = 1, O = 2, P = 3, C = 4, E = 5, alias = 6
 
     public var kind: ParamKind? { ParamKind(rawValue: rawValue) }
@@ -38,7 +38,7 @@ public struct TableRow: Equatable {
         return wav
     }
 
-    public func text(_ col: TableColumn) -> String {
+    public func text(_ col: OtoColumn) -> String {
         switch col {
         case .wav: return fid
         case .alias: return alias
@@ -55,7 +55,7 @@ public enum TableOps {
         var out = ""
         for r in rect.r0...rect.r1 where rows.indices.contains(r) {
             var parts: [String] = []
-            for c in rect.c0...rect.c1 { parts.append(rows[r].text(TableColumn(rawValue: c) ?? .wav)) }
+            for c in rect.c0...rect.c1 { parts.append(rows[r].text(OtoColumn(rawValue: c) ?? .wav)) }
             out += parts.joined(separator: separator) + "\n"
         }
         return out
@@ -74,7 +74,7 @@ public enum TableOps {
         let ch = Swift.max(1, clip.count), cw = Swift.max(1, clip.first?.count ?? 1)
         if ch == 1 && cw == 1 { return selection }
         let r1 = Swift.min(rowCount - 1, Swift.max(selection.r1, selection.r0 + ch - 1))
-        let c1 = Swift.min(TableColumn.alias.rawValue, Swift.max(selection.c1, selection.c0 + cw - 1))
+        let c1 = Swift.min(OtoColumn.alias.rawValue, Swift.max(selection.c1, selection.c0 + cw - 1))
         return CellRect(r0: selection.r0, r1: r1, c0: selection.c0, c1: c1)
     }
 
@@ -97,13 +97,13 @@ public enum TableOps {
     /// Busca `keyword` en las celdas (wav sin extensión, valores, alias) a partir de `from`, con vuelta al principio.
     public static func find(rows: [TableRow], keyword: String, full: Bool, from: CellPos, forward: Bool) -> CellPos? {
         guard !rows.isEmpty, !keyword.isEmpty else { return nil }
-        let cols = TableColumn.allCases.count
+        let cols = OtoColumn.allCases.count
         let total = rows.count * cols
         let start = Swift.max(0, Swift.min(from.row, rows.count - 1)) * cols + Swift.max(0, Swift.min(from.col, cols - 1))
         for step in 1...total {
             let idx = forward ? (start + step) % total : ((start - step) % total + total) % total
             let r = idx / cols, c = idx % cols
-            let t = rows[r].text(TableColumn(rawValue: c)!)
+            let t = rows[r].text(OtoColumn(rawValue: c)!)
             if full ? (t == keyword) : t.contains(keyword) { return CellPos(row: r, col: c) }
         }
         return nil

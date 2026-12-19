@@ -6,10 +6,10 @@ import OtoCore
 struct ParamTableView: View {
     @ObservedObject var model: BankModel
 
-    private let cols: [TableColumn] = [.wav, .S, .O, .P, .C, .E, .alias]
+    private let cols: [OtoColumn] = [.wav, .S, .O, .P, .C, .E, .alias]
     private let rowH: CGFloat = 30
 
-    private func width(_ c: TableColumn) -> CGFloat {
+    private func width(_ c: OtoColumn) -> CGFloat {
         switch c {
         case .wav: return 120
         case .alias: return 150
@@ -17,7 +17,7 @@ struct ParamTableView: View {
         }
     }
 
-    private func title(_ c: TableColumn) -> String {
+    private func title(_ c: OtoColumn) -> String {
         switch c {
         case .wav: return "File"
         case .S: return "Offset"
@@ -67,7 +67,7 @@ struct ParamTableView: View {
     }
 
     @ViewBuilder
-    private func cell(_ r: Int, _ c: TableColumn) -> some View {
+    private func cell(_ r: Int, _ c: OtoColumn) -> some View {
         let pos = CellPos(row: r, col: c.rawValue)
         let inSel = model.selectionRect?.contains(pos) ?? false
         Group {
