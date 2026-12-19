@@ -179,10 +179,34 @@ public enum Analysis {
         return (hz - showMin) / (showMax - showMin)
     }
 
-    /// Intensidad 0...1 para pintar un valor dB del espectrograma. `range` dB por debajo del máximo es negro/blanco.
+    /// Intensidad 0...1 para pintar un valor dB del espectrograma. Contraste y brillo van de -100 a 100 como en SetParam:
+    /// el contraste estrecha (+) o ensancha (-) el rango dinámico mostrado (70 dB con 0) y el brillo desplaza el nivel.
     public static func specIntensity(db: Float, maxDB: Float, contrast: Int, brightness: Int) -> Float {
-        let range = Float(max(20, 80 - contrast))
-        let v = (db - (maxDB - range)) / range + Float(brightness) / 100
+        let range = Float(70 * pow(2.0, -Double(contrast) / 50))
+        let v = (db - (maxDB - range)) / range + Float(brightness) / 200
         return min(1, max(0, v))
+    }
+
+    static let color1Stops = ["#000", "#004", "#006", "#00A", "#00F", "#02F", "#04F", "#06F", "#08F", "#0AF", "#0CF", "#0FF", "#0FE",
+                              "#0FC", "#0FA", "#0F8", "#0F6", "#0F4", "#0F2", "#0F0", "#2F0", "#4F0", "#6F0", "#8F0", "#AF0", "#CF0",
+                              "#FE0", "#FC0", "#FA0", "#F80", "#F60", "#F40", "#F20", "#F00"]
+    static let color2Stops = ["#FFF", "#BBF", "#77F", "#33F", "#00F", "#07F", "#0BF", "#0FF", "#0FB", "#0F7",
+                              "#0F0", "#3F0", "#7F0", "#BF0", "#FF0", "#FB0", "#F70", "#F30", "#F00"]
+
+    private static func rgb(_ hex: String) -> (Double, Double, Double) {
+        let d = Array(hex.dropFirst()).map { Double(Int(String($0), radix: 16) ?? 0) / 15 }
+        return (d[0], d[1], d[2])
+    }
+
+    /// Mapas de color de SetParam: grey (más energía = más oscuro), color1 (negro→azul→verde→rojo) y color2 (blanco→azul→verde→rojo).
+    public static func colorMap(_ name: String, _ v: Double) -> (r: Double, g: Double, b: Double) {
+        let t = min(1, max(0, v))
+        if name == "grey" { return (1 - t, 1 - t, 1 - t) }
+        let stops = name == "color2" ? color2Stops : color1Stops
+        let x = t * Double(stops.count - 1)
+        let i = min(stops.count - 2, Int(x))
+        let f = x - Double(i)
+        let a = rgb(stops[i]), b = rgb(stops[i + 1])
+        return (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f, a.2 + (b.2 - a.2) * f)
     }
 }

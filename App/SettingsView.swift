@@ -132,9 +132,9 @@ struct SettingsView: View {
                 Picker("Longitud FFT", selection: $model.prefs.specFFTLen) { ForEach([128, 256, 512, 1024, 2048], id: \.self) { Text("\($0)").tag($0) } }
                 Picker("Longitud de ventana", selection: $model.prefs.specWinLen) { ForEach([32, 64, 128, 256, 512, 1024], id: \.self) { Text("\($0)").tag($0) } }
                 Picker("Ventana", selection: $model.prefs.specWindow) { ForEach(["Hamming", "Hanning", "Bartlett", "Blackman", "Rectangle"], id: \.self) { Text($0).tag($0) } }
-                Picker("Mapa de color", selection: $model.prefs.specColorMap) { Text("grey").tag("grey"); Text("color").tag("color") }
-                Stepper("Contraste: \(model.prefs.specContrast)", value: $model.prefs.specContrast, in: -40...40, step: 5)
-                Stepper("Brillo: \(model.prefs.specBrightness)", value: $model.prefs.specBrightness, in: -50...50, step: 5)
+                Picker("Mapa de color", selection: $model.prefs.specColorMap) { Text("grey").tag("grey"); Text("color1").tag("color1"); Text("color2").tag("color2") }
+                Stepper("Contraste: \(model.prefs.specContrast)", value: $model.prefs.specContrast, in: -100...100, step: 5)
+                Stepper("Brillo: \(model.prefs.specBrightness)", value: $model.prefs.specBrightness, in: -100...100, step: 5)
             }
             Section("F0") {
                 Stepper("F0 mínimo: \(Int(model.prefs.f0Min)) Hz", value: $model.prefs.f0Min, in: 30...400, step: 10)

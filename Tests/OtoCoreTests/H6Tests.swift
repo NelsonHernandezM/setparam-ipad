@@ -222,6 +222,12 @@ final class H7Tests: XCTestCase {
         XCTAssertEqual(Analysis.f0Position(0, unit: "Hz", showMin: 100, showMax: 200), 0)
         XCTAssertEqual(Analysis.specIntensity(db: -10, maxDB: -10, contrast: 0, brightness: 0), 1)
         XCTAssertEqual(Analysis.specIntensity(db: -100, maxDB: -10, contrast: 0, brightness: 0), 0)
-        XCTAssertEqual(Analysis.specIntensity(db: -50, maxDB: -10, contrast: 0, brightness: 0), 0.5, accuracy: 1e-6)
+        XCTAssertEqual(Analysis.specIntensity(db: -45, maxDB: -10, contrast: 0, brightness: 0), 0.5, accuracy: 1e-6)
+        XCTAssertEqual(Analysis.specIntensity(db: -45, maxDB: -10, contrast: 50, brightness: 0), 0.25, accuracy: 1e-6)   // rango 35 dB
+        XCTAssertEqual(Analysis.specIntensity(db: -45, maxDB: -10, contrast: 0, brightness: 20), 0.6, accuracy: 1e-6)
+        let g = Analysis.colorMap("grey", 1); XCTAssertEqual(g.r, 0)
+        let c0 = Analysis.colorMap("color1", 0); XCTAssertEqual(c0.b, 0); XCTAssertEqual(c0.r, 0)
+        let c1 = Analysis.colorMap("color1", 1); XCTAssertEqual(c1.r, 1); XCTAssertEqual(c1.g, 0)
+        let w = Analysis.colorMap("color2", 0); XCTAssertEqual(w.r, 1); XCTAssertEqual(w.g, 1)
     }
 }

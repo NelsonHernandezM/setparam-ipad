@@ -37,7 +37,7 @@ final class AnalysisStore: ObservableObject {
                 if let sp = Analysis.spectrogram(x, rate: rate, fftLen: p.specFFTLen, winLen: p.specWinLen,
                                                  window: Analysis.kind(p.specWindow), preemph: p.specPreemph,
                                                  topFreq: Double(p.specTopFreq), hop: hop) {
-                    img = AnalysisStore.makeImage(sp, colored: p.specColorMap != "grey", contrast: p.specContrast, brightness: p.specBrightness)
+                    img = AnalysisStore.makeImage(sp, cmap: p.specColorMap, contrast: p.specContrast, brightness: p.specBrightness)
                     maxHz = Double(sp.bins) * sp.binHz
                     secs = Double(sp.frames * sp.hop) / rate
                 }
@@ -55,21 +55,15 @@ final class AnalysisStore: ObservableObject {
         }
     }
 
-    nonisolated static func makeImage(_ sp: Analysis.Spectrogram, colored: Bool, contrast: Int, brightness: Int) -> CGImage? {
+    nonisolated static func makeImage(_ sp: Analysis.Spectrogram, cmap: String, contrast: Int, brightness: Int) -> CGImage? {
         let w = sp.frames, h = sp.bins
         var px = [UInt8](repeating: 255, count: w * h * 4)
         for f in 0..<w {
             for b in 0..<h {
                 let v = Analysis.specIntensity(db: sp.db[f * h + b], maxDB: sp.maxDB, contrast: contrast, brightness: brightness)
                 let o = ((h - 1 - b) * w + f) * 4
-                if colored {
-                    px[o] = UInt8(255 * min(1, max(0, 2 * v - 0.5)))
-                    px[o + 1] = UInt8(255 * min(1, max(0, 2 - 2 * abs(2 * v - 1.2))))
-                    px[o + 2] = UInt8(255 * min(1, max(0, 1.5 - 2 * v)))
-                } else {
-                    let g = UInt8(255 * (1 - v))      // más energía = más oscuro, como el espectrograma de Snack
-                    px[o] = g; px[o + 1] = g; px[o + 2] = g
-                }
+                let c = Analysis.colorMap(cmap, Double(v))
+                px[o] = UInt8(255 * c.r); px[o + 1] = UInt8(255 * c.g); px[o + 2] = UInt8(255 * c.b)
                 px[o + 3] = 255
             }
         }
@@ -140,7 +134,7 @@ struct AnalysisPanels: View {
         guard let img = store.specImage else { return }
         let eff = vp.effective
         let rect = CGRect(x: -vp.scroll * eff, y: 0, width: store.specSeconds * eff, height: size.height)
-        ctx.draw(Image(decorative: img, scale: 1), in: rect)
+        ctx.draw(Image(decorative: img, scale: 1).interpolation(.high), in: rect)
         ctx.draw(Text("\(Int(store.specMaxHz)) Hz").font(.system(size: 10)).foregroundColor(.gray),
                  at: CGPoint(x: size.width - 4, y: 8), anchor: .trailing)
     }
