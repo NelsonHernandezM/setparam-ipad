@@ -7,6 +7,8 @@ struct ContentView: View {
     @StateObject private var vp = Viewport()
     @State private var showImporter = false
     @State private var showSettings = false
+    @State private var showChange = false
+    @State private var showSearch = false
     @State private var search = ""
     @State private var visibility = NavigationSplitViewVisibility.all
 
@@ -32,6 +34,8 @@ struct ContentView: View {
             Button("Descartar", role: .destructive) { model.discardDraft() }
         } message: { Text(model.pendingDraft ?? "") }
         .sheet(isPresented: $showSettings) { SettingsView(model: model) }
+        .sheet(isPresented: $showChange) { ChangeCellsView(model: model) }
+        .sheet(isPresented: $showSearch) { SearchView(model: model) }
         .confirmationDialog("Adjust Existing Right Blank", isPresented: Binding(
             get: { model.pendingENotation != nil }, set: { if !$0 { model.cancelENotation() } }), titleVisibility: .visible) {
             Button("Convert keeping the position in the wav") { model.applyENotation(preservePosition: true) }
@@ -72,6 +76,8 @@ struct ContentView: View {
             WaveformView(model: model, vp: vp)
                 .frame(minHeight: 220)
             paramFields
+            ParamTableView(model: model)
+                .frame(minHeight: 150, maxHeight: 280)
             HStack {
                 Text(model.status).font(.footnote).foregroundColor(.secondary).lineLimit(1)
                 if model.loading { ProgressView().scaleEffect(0.7) }
@@ -94,6 +100,7 @@ struct ContentView: View {
                 Button { model.save() } label: { Label("Guardar", systemImage: "square.and.arrow.down") }
                     .keyboardShortcut("s", modifiers: .command)
                     .disabled(!model.dirty)
+                editMenu
                 Divider().frame(height: 24)
                 Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }
                     .keyboardShortcut("z", modifiers: .command).disabled(!model.canUndo)
@@ -134,6 +141,27 @@ struct ContentView: View {
             .buttonStyle(.bordered)
             .labelStyle(.titleAndIcon)
         }
+    }
+
+    private var editMenu: some View {
+        Menu {
+            Button("Copy") { model.copySelection() }.keyboardShortcut("c", modifiers: .command)
+            Button("Paste") { model.pasteSelection() }.keyboardShortcut("v", modifiers: .command)
+            Button("Change The Values in the Selection…") { showChange = true }.keyboardShortcut("m", modifiers: .command)
+            Divider()
+            Button("Duplicate Parameter Row") { model.duplicateRow() }.keyboardShortcut("i", modifiers: .command)
+            Button("Delete Parameter Row") { model.deleteRow() }.keyboardShortcut("d", modifiers: .command)
+            Divider()
+            Button("Find…") { showSearch = true }.keyboardShortcut("f", modifiers: .command)
+            Button("Find Again") { model.find(forward: true) }.keyboardShortcut("g", modifiers: .command)
+            Button("Find Previous") { model.find(forward: false) }.keyboardShortcut("g", modifiers: [.command, .shift])
+            Divider()
+            Toggle("Extender selección de celdas", isOn: $model.extendSelection)
+            Toggle("Mover también las filas del mismo wav (Alt+F1 / Alt+F3)", isOn: $model.propagateSameWav)
+            Divider()
+            Button("Siguiente wav") { model.selectNextWav() }.keyboardShortcut(.downArrow, modifiers: .option)
+            Button("Wav anterior") { model.selectPreviousWav() }.keyboardShortcut(.upArrow, modifiers: .option)
+        } label: { Label("Editar", systemImage: "pencil.and.list.clipboard") }
     }
 
     private func presetName(_ p: PlayPreset) -> String {

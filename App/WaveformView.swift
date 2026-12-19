@@ -120,6 +120,11 @@ struct WaveformView: View {
                     if let hit = hitMarker(at: v.startLocation) {
                         model.beginDrag()
                         d = DragState(kind: hit.0, markerSec: hit.1, startX: v.startLocation.x, startScroll: vp.scroll)
+                    } else if model.prefs.timingAdjMode && model.row != nil {
+                        // modo de ajuste de timing: el toque es como mantener F3 (Preutterance sigue al dedo)
+                        model.beginDrag()
+                        let sec = vp.scroll + Double(v.startLocation.x) / vp.effective
+                        d = DragState(kind: .P, markerSec: sec, startX: v.startLocation.x, startScroll: vp.scroll)
                     } else {
                         d = DragState(kind: nil, markerSec: 0, startX: v.startLocation.x, startScroll: vp.scroll)
                     }

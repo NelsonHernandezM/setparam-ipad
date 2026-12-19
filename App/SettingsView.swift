@@ -50,6 +50,9 @@ struct SettingsView: View {
             Toggle("Overlap value can be negative.", isOn: $model.prefs.minusO)
             Toggle("Unconstrained editing of right and left blank", isOn: $model.prefs.blankBroom)
             Toggle("Partial play by click", isOn: $model.prefs.clickPlayRangeMode)
+            Toggle("Utterance Timing Adjustment Mode (un toque sobre la onda mueve Preutterance)", isOn: Binding(
+                get: { model.prefs.timingAdjMode },
+                set: { model.prefs.timingAdjMode = $0; if $0 { model.prefs.clickPlayRangeMode = false } }))
             Picker("Auto Focus", selection: $model.prefs.autoFocus) {
                 ForEach(["S", "O", "P", "C", "E", "none"], id: \.self) { Text($0 == "none" ? "None" : $0).tag($0) }
             }

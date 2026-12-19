@@ -26,6 +26,16 @@ final class BankModel: ObservableObject {
     @Published var canUndo = false
     @Published var canRedo = false
     @Published var pendingDraft: String? = nil
+    // Selección de celdas y edición avanzada (H5)
+    @Published var cellAnchor: CellPos? = nil
+    @Published var cellCursor: CellPos? = nil
+    @Published var extendSelection = false
+    @Published var propagateSameWav = false      // equivale a mantener Alt en F1/F3
+    @Published var editingCell: CellPos? = nil
+    @Published var searchKeyword = ""
+    @Published var searchFull = false
+    @Published var searchMessage: String? = nil
+    var wavNames: Set<String> = []
 
     // Opciones (H4 las lee de preferencias persistentes)
     @Published var prefs: Preferences = PrefsStore.load() {
@@ -54,7 +64,7 @@ final class BankModel: ObservableObject {
     let player = AudioPlayer()
     let history = UndoHistory()
 
-    private var file = OtoFile()
+    var file = OtoFile()
     private(set) var folderURL: URL?
     private var scoped: URL?
     private var otoURL: URL?
@@ -99,6 +109,7 @@ final class BankModel: ObservableObject {
             return
         }
         rebuildInfos(wavSet: wavSet)
+        cellAnchor = nil; cellCursor = nil; editingCell = nil
         dirty = false
         if let first = infos.first, let u = entryParams(first.id) { sessionSetE = u.E >= 0 ? 1 : -1 } else { sessionSetE = nil }
         let enc: String
@@ -112,7 +123,9 @@ final class BankModel: ObservableObject {
         if let url = BookmarkStore.mostRecent() { openFolder(url, remember: false) }
     }
 
-    private func rebuildInfos(wavSet: Set<String>) {
+    func rebuildInfos(wavSet: Set<String>? = nil) {
+        if let w = wavSet { wavNames = w }
+        let wavSet = wavNames
         var out: [EntryInfo] = []
         for (i, l) in file.lines.enumerated() {
             if case .entry(let e) = l {
@@ -130,8 +143,12 @@ final class BankModel: ObservableObject {
 
     // MARK: selección y carga de audio
 
-    func select(_ index: Int) {
+    func select(_ index: Int, keepCells: Bool = false) {
         guard infos.indices.contains(index) else { return }
+        if !keepCells {
+            let col = ["S": 1, "O": 2, "P": 3, "C": 4, "E": 5][prefs.autoFocus] ?? cellAnchor?.col ?? 1
+            cellAnchor = CellPos(row: index, col: col); cellCursor = cellAnchor
+        }
         player.stop(); isPlaying = false
         selected = index
         let info = infos[index]
@@ -182,11 +199,7 @@ final class BankModel: ObservableObject {
         guard case .entry(var e) = file.lines[line] else { return }
         e.u = r.u
         file.lines[line] = .entry(e)
-        history.record(UndoRecord(label: label, changes: [EntryChange(line: line, before: before, after: r.u)]))
-        refreshUndoFlags()
-        dirty = true
-        revision += 1
-        saveDraft()
+        finishEdit(label: label, changes: [EntryChange(line: line, before: before, after: r.u)], refreshRow: false)
     }
 
     /// Inicio de un arrastre de marcador.
@@ -200,8 +213,27 @@ final class BankModel: ObservableObject {
     }
 
     func endDrag(_ kind: ParamKind) {
-        if let before = dragBefore { commitRow(label: "Move \(kind)", before: before) }
-        dragBefore = nil
+        defer { dragBefore = nil }
+        guard let before = dragBefore, let r = row, let sel = selected, infos.indices.contains(sel) else { return }
+        let line = infos[sel].line
+        if case .entry(var e) = file.lines[line] { e.u = r.u; file.lines[line] = .entry(e) }
+        var changes = [EntryChange(line: line, before: before, after: r.u)]
+        // Alt+F1 / Alt+F3: desplazar S en las demás filas del mismo wav (solo con setS=0 / setP=0, como el original)
+        let moved = (kind == .S && settings.setS == 0) || (kind == .P && settings.setP == 0)
+        if propagateSameWav && moved {
+            let diff = r.u.S - before.S
+            if diff != 0 {
+                let range = TableOps.sameWavRange(wavs: infos.map { $0.wav }, around: sel)
+                for i in range where i != sel {
+                    let l = infos[i].line
+                    guard case .entry(var e) = file.lines[l] else { continue }
+                    let b = e.u
+                    TableOps.shiftOther(&e.u, diff: diff)
+                    if e.u != b { file.lines[l] = .entry(e); changes.append(EntryChange(line: l, before: b, after: e.u)) }
+                }
+            }
+        }
+        finishEdit(label: "Move \(kind)", changes: changes, refreshRow: false)
     }
 
     /// Edición numérica (ms, como en oto.ini). Igual que la tabla de SetParam: sin límites duros.
@@ -216,34 +248,36 @@ final class BankModel: ObservableObject {
 
     func undo() {
         guard let rec = history.popUndo() else { return }
-        apply(rec.changes.map { ($0.line, $0.before) })
-        refreshUndoFlags()
+        applyRecord(rec, undo: true)
     }
 
     func redo() {
         guard let rec = history.popRedo() else { return }
-        apply(rec.changes.map { ($0.line, $0.after) })
-        refreshUndoFlags()
+        applyRecord(rec, undo: false)
     }
 
-    private func apply(_ items: [(Int, Params)]) {
-        for (line, u) in items {
-            guard case .entry(var e) = file.lines[line] else { continue }
-            e.u = u
-            file.lines[line] = .entry(e)
-            if let idx = infos.firstIndex(where: { $0.line == line }), idx == selected, let s = sound {
-                row = ParamRow(u: u, sndLength: s.duration)
-            }
+    private func applyRecord(_ rec: UndoRecord, undo: Bool) {
+        if let l = rec.lines {
+            file.lines = undo ? l.before : l.after
+            rebuildInfos()
+            if let s = selected, s >= infos.count { selected = max(0, infos.count - 1) }
         }
+        for ch in rec.changes {
+            guard file.lines.indices.contains(ch.line), case .entry(var e) = file.lines[ch.line] else { continue }
+            e.u = undo ? ch.before : ch.after
+            file.lines[ch.line] = .entry(e)
+        }
+        refreshUndoFlags()
         dirty = true
         revision += 1
         saveDraft()
-        if let last = items.last, let idx = infos.firstIndex(where: { $0.line == last.0 }), idx != selected {
-            select(idx)
+        refreshRow()
+        if let last = rec.changes.last, let idx = infos.firstIndex(where: { $0.line == last.line }), idx != selected {
+            select(idx, keepCells: true)
         }
     }
 
-    private func refreshUndoFlags() { canUndo = history.canUndo; canRedo = history.canRedo }
+    func refreshUndoFlags() { canUndo = history.canUndo; canRedo = history.canRedo }
 
     // MARK: reproducción
 
@@ -419,7 +453,7 @@ final class BankModel: ObservableObject {
         return dir.appendingPathComponent("\(key).oto.draft")
     }
 
-    private func saveDraft() {
+    func saveDraft() {
         guard let d = draftURL else { return }
         try? file.data().write(to: d, options: .atomic)
     }

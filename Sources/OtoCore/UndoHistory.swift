@@ -9,11 +9,21 @@ public struct EntryChange: Equatable {
     }
 }
 
+/// Cambio estructural (duplicar/borrar fila, cambiar alias): se guardan las líneas completas, como el `pushUndo all` del original.
+public struct LinesChange: Equatable {
+    public var before: [OtoLine]
+    public var after: [OtoLine]
+    public init(before: [OtoLine], after: [OtoLine]) { self.before = before; self.after = after }
+}
+
 public struct UndoRecord: Equatable {
     public var label: String
     public var changes: [EntryChange]
-    public init(label: String, changes: [EntryChange]) { self.label = label; self.changes = changes }
-    fileprivate var weight: Int { 100 + 80 * changes.count }
+    public var lines: LinesChange?
+    public init(label: String, changes: [EntryChange], lines: LinesChange? = nil) {
+        self.label = label; self.changes = changes; self.lines = lines
+    }
+    fileprivate var weight: Int { 100 + 80 * changes.count + (lines.map { ($0.before.count + $0.after.count) * 8 } ?? 0) }
 }
 
 /// Historial de deshacer/rehacer. El límite se expresa en MB como `undoLimit` de SetParam (aproximado:
@@ -29,7 +39,7 @@ public final class UndoHistory {
     public var canRedo: Bool { !redoStack.isEmpty }
 
     public func record(_ r: UndoRecord) {
-        guard !r.changes.isEmpty, r.changes.contains(where: { $0.before != $0.after }) else { return }
+        guard r.lines != nil || r.changes.contains(where: { $0.before != $0.after }) else { return }
         undoStack.append(r)
         redoStack.removeAll()
         var total = undoStack.reduce(0) { $0 + $1.weight }
