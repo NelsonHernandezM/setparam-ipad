@@ -81,7 +81,7 @@ final class H6Tests: XCTestCase {
     func testTransformRules() {
         let rows = [(fid: "a", alias: ""), (fid: "ka", alias: "ka2"), (fid: "ki", alias: "XXki")]
         XCTAssertEqual(AliasTools.transform(rows: rows, rule: "%f2", delPre: 0, delPost: 0, aliasMax: 0).aliases, ["a2", "ka2", "ki2"])
-        XCTAssertEqual(AliasTools.transform(rows: rows, rule: "%a!", delPre: 2, delPost: 0, aliasMax: 0).aliases, ["!", "!", "ki!"])
+        XCTAssertEqual(AliasTools.transform(rows: rows, rule: "%a!", delPre: 2, delPost: 0, aliasMax: 0).aliases, ["!", "2!", "ki!"])
         XCTAssertEqual(AliasTools.transform(rows: rows, rule: "%m-%s", delPre: 0, delPost: 0, aliasMax: 0).aliases, ["a-", "ka-2", "XXki-"])
     }
 
@@ -103,10 +103,10 @@ final class H6Tests: XCTestCase {
     }
 
     func testSortByVowel() {
-        // clave = nombre + prefijo + número: "ka" < "ke" ; "a ka" usa "ka"+"a"
+        // clave = nombre + prefijo + número: "ka" < "ka2" < "kai" (i ka) < "ke"
         let rows = [(fid: "x", alias: "ke"), (fid: "x", alias: "i ka"), (fid: "x", alias: "ka"), (fid: "x", alias: "ka2")]
         let p = AliasTools.sortByVowelOrder(rows)
-        XCTAssertEqual(p.map { rows[$0].alias }, ["ka", "i ka", "ka2", "ke"])
+        XCTAssertEqual(p.map { rows[$0].alias }, ["ka", "ka2", "i ka", "ke"])
     }
 
     func testSortKeepsRawLinesInPlace() {
