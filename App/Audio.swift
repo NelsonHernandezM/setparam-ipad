@@ -53,6 +53,8 @@ final class AudioPlayer {
     private var playing = false
     private var startSec = 0.0
     private var endSec = 0.0
+    /// Convierte el tiempo de la pista reproducida a tiempo del archivo (F8). nil = identidad.
+    var mapTime: ((Double) -> Double?)?
 
     init() { engine.attach(node) }
 
@@ -75,20 +77,25 @@ final class AudioPlayer {
 
     /// Reproduce las muestras [a, b). `completion` se llama en el hilo principal al terminar de forma natural.
     func play(_ sound: LoadedSound, from a: Int, to b: Int, completion: @escaping () -> Void) {
+        mapTime = nil
+        play(samples: sound.samples, rate: sound.sampleRate, from: a, to: b, completion: completion)
+    }
+
+    func play(samples: [Float], rate: Double, from a: Int, to b: Int, completion: @escaping () -> Void) {
         stop()
         let n = b - a
-        guard n > 0, a >= 0, b <= sound.samples.count else { return }
-        do { try prepare(rate: sound.sampleRate) } catch { return }
-        let fmt = AVAudioFormat(standardFormatWithSampleRate: sound.sampleRate, channels: 1)!
+        guard n > 0, a >= 0, b <= samples.count else { return }
+        do { try prepare(rate: rate) } catch { return }
+        let fmt = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!
         guard let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(n)) else { return }
         buf.frameLength = AVAudioFrameCount(n)
-        sound.samples.withUnsafeBufferPointer { src in
+        samples.withUnsafeBufferPointer { src in
             buf.floatChannelData![0].update(from: src.baseAddress! + a, count: n)
         }
         token += 1
         let t = token
-        startSec = Double(a) / sound.sampleRate
-        endSec = Double(b) / sound.sampleRate
+        startSec = Double(a) / rate
+        endSec = Double(b) / rate
         playing = true
         node.scheduleBuffer(buf, at: nil, options: [], completionCallbackType: .dataPlayedBack) { [weak self] _ in
             DispatchQueue.main.async {
@@ -111,6 +118,8 @@ final class AudioPlayer {
         guard playing, let nt = node.lastRenderTime, let pt = node.playerTime(forNodeTime: nt), pt.sampleRate > 0 else { return nil }
         let played = Double(pt.sampleTime) / pt.sampleRate
         let latency = AVAudioSession.sharedInstance().outputLatency
-        return min(endSec, startSec + max(0, played - latency))
+        let t = min(endSec, startSec + max(0, played - latency))
+        if let m = mapTime { return m(t) }
+        return t
     }
 }

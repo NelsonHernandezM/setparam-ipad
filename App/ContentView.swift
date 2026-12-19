@@ -6,6 +6,7 @@ struct ContentView: View {
     @StateObject private var model = BankModel()
     @StateObject private var vp = Viewport()
     @State private var showImporter = false
+    @State private var showSettings = false
     @State private var search = ""
     @State private var visibility = NavigationSplitViewVisibility.all
 
@@ -30,6 +31,15 @@ struct ContentView: View {
             Button("Recuperar") { model.restoreDraft() }
             Button("Descartar", role: .destructive) { model.discardDraft() }
         } message: { Text(model.pendingDraft ?? "") }
+        .sheet(isPresented: $showSettings) { SettingsView(model: model) }
+        .confirmationDialog("Adjust Existing Right Blank", isPresented: Binding(
+            get: { model.pendingENotation != nil }, set: { if !$0 { model.cancelENotation() } }), titleVisibility: .visible) {
+            Button("Convert keeping the position in the wav") { model.applyENotation(preservePosition: true) }
+            Button("Only change the sign") { model.applyENotation(preservePosition: false) }
+            Button("Cancel", role: .cancel) { model.cancelENotation() }
+        } message: {
+            Text("Some right blank values use the other notation. Convert them?")
+        }
         .onAppear { model.reopenLast() }
     }
 
@@ -105,6 +115,8 @@ struct ContentView: View {
                     Button("Archivo completo") { model.playWhole() }
                 } label: { Label("Rango", systemImage: "waveform.path") }
                     .disabled(model.sound == nil)
+                Button { model.playUttTiming() } label: { Label("F8", systemImage: "metronome") }
+                    .disabled(model.sound == nil)
                 Divider().frame(height: 24)
                 Button { model.selectPrevious() } label: { Image(systemName: "chevron.up") }
                     .keyboardShortcut(.upArrow, modifiers: [])
@@ -116,6 +128,8 @@ struct ContentView: View {
                 Button { vp.zoom(by: 1.5) } label: { Image(systemName: "plus.magnifyingglass") }
                     .keyboardShortcut("=", modifiers: .command)
                 Button { vp.fit() } label: { Image(systemName: "arrow.left.and.right") }
+                Divider().frame(height: 24)
+                Button { showSettings = true } label: { Image(systemName: "gearshape") }
             }
             .buttonStyle(.bordered)
             .labelStyle(.titleAndIcon)

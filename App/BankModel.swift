@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import OtoCore
 
 struct EntryInfo: Identifiable {
@@ -27,10 +28,28 @@ final class BankModel: ObservableObject {
     @Published var pendingDraft: String? = nil
 
     // Opciones (H4 las lee de preferencias persistentes)
-    @Published var settings = EditSettings()
-    @Published var presets = PlayRange.factoryPresets
-    @Published var defaultPreset = PlayRange.defaultPresetIndex
-    @Published var clickPlayRangeMode = true
+    @Published var prefs: Preferences = PrefsStore.load() {
+        didSet {
+            PrefsStore.save(prefs)
+            history.limitMB = prefs.undoLimitMB
+            if prefs.setE != oldValue.setE { sessionSetE = nil }
+        }
+    }
+    /// Como el original: al abrir un oto.ini la notación de E se toma del signo de la primera fila (solo en esta sesión).
+    @Published var sessionSetE: Int? = nil
+    @Published var pendingENotation: Int? = nil
+
+    var settings: EditSettings {
+        var e = prefs.editSettings
+        if let s = sessionSetE { e.setE = s }
+        return e
+    }
+    var presets: [PlayPreset] { prefs.playPresets }
+    var defaultPreset: Int { prefs.defaultPlayPreset }
+    var clickPlayRangeMode: Bool { prefs.clickPlayRangeMode }
+    var effectiveSetE: Int { settings.setE }
+
+    init() { history.limitMB = prefs.undoLimitMB }
 
     let player = AudioPlayer()
     let history = UndoHistory()
@@ -81,6 +100,7 @@ final class BankModel: ObservableObject {
         }
         rebuildInfos(wavSet: wavSet)
         dirty = false
+        if let first = infos.first, let u = entryParams(first.id) { sessionSetE = u.E >= 0 ? 1 : -1 } else { sessionSetE = nil }
         let enc: String
         switch file.sourceEncoding { case .utf8: enc = "UTF-8"; case .utf8BOM: enc = "UTF-8 (BOM)"; case .shiftJIS: enc = "Shift-JIS" }
         status = "\(infos.count) entradas · codificación \(enc)"
@@ -267,6 +287,105 @@ final class BankModel: ObservableObject {
         player.play(s, from: a, to: b) { [weak self] in self?.isPlaying = false }
     }
 
+    // MARK: F8 - comprobación de preutterance
+
+    private var clickCache: ([Float], Double)?
+
+    private func clickSamples() -> ([Float], Double)? {
+        if let c = clickCache { return c }
+        guard let url = Bundle.main.url(forResource: "click", withExtension: "wav"),
+              let snd = try? WavLoader.load(url: url) else { return nil }
+        clickCache = (snd.samples, snd.sampleRate)
+        return clickCache
+    }
+
+    /// F8. Con varias filas (máx. 20) las concatena como el original.
+    func playUttTiming(indices: [Int]? = nil) {
+        if isPlaying { stopPlayback(); return }
+        let idxs = Array((indices ?? selected.map { [$0] } ?? []).prefix(20))
+        guard !idxs.isEmpty, let folder = folderURL, let click = clickSamples() else { return }
+        let work: [(URL, Params)] = idxs.compactMap { i in
+            guard infos.indices.contains(i), infos[i].wavExists, let u = entryParams(i) else { return nil }
+            return (folder.appendingPathComponent(infos[i].wav), u)
+        }
+        guard !work.isEmpty else { return }
+        let tempo = max(1, prefs.uttTempo), pre = max(0, min(20, prefs.uttPreCount)), mix = Float(prefs.uttMix)
+        loading = true
+        Task {
+            let built: (UttTiming.Result, Double)? = await Task.detached(priority: .userInitiated) {
+                var items: [UttTiming.Item] = []
+                var rate = 0.0
+                for (url, u) in work {
+                    guard let snd = try? WavLoader.load(url: url) else { continue }
+                    if rate == 0 { rate = snd.sampleRate }
+                    let samples = snd.sampleRate == rate ? snd.samples : UttTiming.resample(snd.samples, from: snd.sampleRate, to: rate)
+                    let r = ParamRow(u: u, sndLength: Double(samples.count) / rate)
+                    items.append(UttTiming.Item(samples: samples, S: Int(rate * r.s.S), P: Int(rate * r.s.P), E: Int(rate * r.s.E)))
+                }
+                guard rate > 0, !items.isEmpty else { return nil }
+                let c = UttTiming.resample(click.0, from: click.1, to: rate)
+                return (UttTiming.build(items: items, click: c, rate: rate, tempo: tempo, preCount: pre, mix: mix), rate)
+            }.value
+            self.loading = false
+            guard let (res, rate) = built else { return }
+            self.isPlaying = true
+            self.player.mapTime = work.count == 1
+                ? { t in Double(res.sourceStart) / rate + (t - Double(res.mixStart) / rate) } : nil
+            self.player.play(samples: res.samples, rate: rate, from: 0, to: res.samples.count) { [weak self] in
+                self?.isPlaying = false
+            }
+        }
+    }
+
+    // MARK: notación de Right Blank (changeE)
+
+    /// Pide cambiar la notación. Si hay filas con el signo "incorrecto" se pregunta (como el original).
+    func requestSetE(_ newValue: Int) {
+        if newValue == effectiveSetE && newValue == prefs.setE { return }
+        let wrong = infos.contains { info in
+            guard let u = entryParams(info.id) else { return false }
+            return newValue > 0 ? u.E < 0 : u.E >= 0
+        }
+        if wrong { pendingENotation = newValue } else { prefs.setE = newValue; sessionSetE = newValue }
+    }
+
+    func cancelENotation() { pendingENotation = nil }
+
+    func applyENotation(preservePosition: Bool) {
+        guard let newValue = pendingENotation, let folder = folderURL else { pendingENotation = nil; return }
+        pendingENotation = nil
+        let items = infos.map { ($0.line, folder.appendingPathComponent($0.wav), $0.wavExists) }
+        loading = true
+        Task {
+            let lens: [Double] = await Task.detached(priority: .userInitiated) {
+                items.map { it in
+                    guard it.2, let f = try? AVAudioFile(forReading: it.1), f.processingFormat.sampleRate > 0 else { return 0 }
+                    return Double(f.length) / f.processingFormat.sampleRate
+                }
+            }.value
+            var changes: [EntryChange] = []
+            for (i, it) in items.enumerated() {
+                guard case .entry(var e) = self.file.lines[it.0] else { continue }
+                var r = ParamRow(u: e.u, sndLength: lens[i])
+                r.convertENotation(to: newValue, preservePosition: preservePosition)
+                if r.u != e.u {
+                    changes.append(EntryChange(line: it.0, before: e.u, after: r.u))
+                    e.u = r.u
+                    self.file.lines[it.0] = .entry(e)
+                }
+            }
+            self.history.record(UndoRecord(label: "Change right blank notation", changes: changes))
+            self.refreshUndoFlags()
+            self.loading = false
+            self.prefs.setE = newValue
+            self.sessionSetE = newValue
+            if !changes.isEmpty { self.dirty = true; self.revision += 1; self.saveDraft() }
+            if let s = self.selected, let u = self.entryParams(s), let snd = self.sound {
+                self.row = ParamRow(u: u, sndLength: snd.duration)
+            }
+        }
+    }
+
     // MARK: guardar
 
     func save() {
@@ -278,10 +397,10 @@ final class BankModel: ObservableObject {
                 try FileManager.default.copyItem(at: url, to: bak)
                 backedUpThisSession = true
             }
-            try file.data().write(to: url, options: .atomic)
+            try file.data(encoding: prefs.writeShiftJIS ? .shiftJIS : .utf8).write(to: url, options: .atomic)
             dirty = false
             clearDraft()
-            status = "Guardado oto.ini (UTF-8)"
+            status = "Guardado oto.ini (\(prefs.writeShiftJIS ? "Shift-JIS" : "UTF-8"))"
         } catch {
             status = "Error al guardar: \(error.localizedDescription)"
         }
@@ -347,4 +466,14 @@ enum BookmarkStore {
     }
 
     static func mostRecent() -> URL? { recents().first }
+}
+
+
+enum PrefsStore {
+    private static let key = "preferences.v1"
+    static func load() -> Preferences {
+        guard let d = UserDefaults.standard.data(forKey: key) else { return Preferences() }
+        return Preferences.decode(d)
+    }
+    static func save(_ p: Preferences) { UserDefaults.standard.set(p.encoded(), forKey: key) }
 }

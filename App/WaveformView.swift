@@ -79,7 +79,7 @@ struct WaveformView: View {
             .onChange(of: geo.size) { sync($0) }
             .onChange(of: model.sound?.samples.count) { _ in
                 vp.duration = model.sound?.duration ?? 0
-                vp.fit()
+                if model.prefs.showWhole { vp.fit() } else { vp.scroll = vp.clampScroll(0) }
             }
         }
         .background(Color.white)
