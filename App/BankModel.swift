@@ -116,7 +116,7 @@ final class BankModel: ObservableObject {
         switch file.sourceEncoding { case .utf8: enc = "UTF-8"; case .utf8BOM: enc = "UTF-8 (BOM)"; case .shiftJIS: enc = "Shift-JIS" }
         status = "\(infos.count) entradas · codificación \(enc)"
         checkDraft()
-        if !infos.isEmpty { select(0) }
+        if !infos.isEmpty { select(restoredIndex()) }
     }
 
     func reopenLast() {
@@ -434,6 +434,7 @@ final class BankModel: ObservableObject {
             try file.data(encoding: prefs.writeShiftJIS ? .shiftJIS : .utf8).write(to: url, options: .atomic)
             dirty = false
             clearDraft()
+            rememberPosition()
             status = "Guardado oto.ini (\(prefs.writeShiftJIS ? "Shift-JIS" : "UTF-8"))"
         } catch {
             status = "Error al guardar: \(error.localizedDescription)"
