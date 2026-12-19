@@ -36,3 +36,17 @@ Clon funcional de **SetParam 4.0-b170506** (editor de oto.ini de UTAU) para iPad
 
 ## Calidad
 Precisión numérica y temporal, no bloquear el hilo principal, cero pérdida de datos, bancos grandes.
+
+## Estado y desviaciones documentadas (H2–H7)
+
+Hitos hechos: H0–H7. Verificado solo en CI (tests de OtoCore y compilación de la app); nada probado todavía en un iPad real.
+
+Desviaciones respecto a SetParam 4.0-b170506:
+- oto.ini se escribe en UTF-8 por defecto (opción Shift-JIS en Ajustes). Se conservan las líneas con wav inexistente o con campos de más/menos (el original las descarta).
+- `shiftOther` recorta S a ≥ 0 (el original podía dejarlo negativo).
+- Trim wav y F9 ajustan todas las filas del mismo wav (el original solo la primera). Los wavs se copian antes a `setparam-backup/`; deshacer no restaura wavs.
+- F0: estimador YIN propio (no ESPS). Cruce por cero usa el mismo estimador para acortar la ventana.
+- Espectrograma/potencia: FFT propia; los valores en dB no son idénticos a Snack. Mapas de color simplificados (grey/color).
+- Sin estimación automática de parámetros, sin plugins ni F10/resampler (decisión del usuario).
+- "Pick up voices for a .ust": solo modo "borrar filas no usadas"; el modo comentario no está (los comentarios del original van en `-comment.txt`).
+- Teclas F1–F12 y hold-and-follow con teclado físico: pendiente (H8).
