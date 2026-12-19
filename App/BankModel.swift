@@ -68,8 +68,8 @@ final class BankModel: ObservableObject {
     private(set) var folderURL: URL?
     private var scoped: URL?
     private var otoURL: URL?
-    private var cache: [String: LoadedSound] = [:]
-    private var cacheOrder: [String] = []
+    var cache: [String: LoadedSound] = [:]
+    var cacheOrder: [String] = []
     private var loadTask: Task<Void, Never>?
     private var backedUpThisSession = false
     private var dragBefore: Params?

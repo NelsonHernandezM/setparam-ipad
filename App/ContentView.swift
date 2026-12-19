@@ -9,6 +9,11 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var showChange = false
     @State private var showSearch = false
+    @State private var showAliasTool = false
+    @State private var showTrim = false
+    @State private var showUst = false
+    @State private var importTarget: ImportTarget? = nil
+    @State private var confirmCut = false
     @State private var search = ""
     @State private var visibility = NavigationSplitViewVisibility.all
 
@@ -36,6 +41,24 @@ struct ContentView: View {
         .sheet(isPresented: $showSettings) { SettingsView(model: model) }
         .sheet(isPresented: $showChange) { ChangeCellsView(model: model) }
         .sheet(isPresented: $showSearch) { SearchView(model: model) }
+        .sheet(isPresented: $showAliasTool) { AliasToolView(model: model) }
+        .sheet(isPresented: $showTrim) { TrimView(model: model) }
+        .sheet(isPresented: $showUst) { UstView(model: model) }
+        .fileImporter(isPresented: Binding(get: { importTarget != nil }, set: { if !$0 { importTarget = nil } }),
+                      allowedContentTypes: [.data, .plainText]) { result in
+            if case .success(let url) = result, let t = importTarget {
+                switch t {
+                case .merge: model.mergeOto(from: url)
+                case .complement: model.complementAliases(from: url)
+                }
+            }
+            importTarget = nil
+        }
+        .confirmationDialog("F9 recorta el archivo wav a S..E y lo sobrescribe (queda copia en setparam-backup/).",
+                            isPresented: $confirmCut, titleVisibility: .visible) {
+            Button("Recortar wav", role: .destructive) { model.cutBlank() }
+            Button("Cancelar", role: .cancel) {}
+        }
         .confirmationDialog("Adjust Existing Right Blank", isPresented: Binding(
             get: { model.pendingENotation != nil }, set: { if !$0 { model.cancelENotation() } }), titleVisibility: .visible) {
             Button("Convert keeping the position in the wav") { model.applyENotation(preservePosition: true) }
@@ -101,6 +124,7 @@ struct ContentView: View {
                     .keyboardShortcut("s", modifiers: .command)
                     .disabled(!model.dirty)
                 editMenu
+                toolsMenu
                 Divider().frame(height: 24)
                 Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }
                     .keyboardShortcut("z", modifiers: .command).disabled(!model.canUndo)
@@ -140,6 +164,32 @@ struct ContentView: View {
             }
             .buttonStyle(.bordered)
             .labelStyle(.titleAndIcon)
+        }
+    }
+
+    private var toolsMenu: some View {
+        Menu {
+            Button("Adjust to zero-cross (fila / selección)") { model.zeroCross(all: false) }
+            Button("Adjust to zero-cross (todas)") { model.zeroCross(all: true) }
+            Divider()
+            Button("Change Aliases…") { showAliasTool = true }
+            Button("Sort by KANA / vowel order") { model.sortByVowel() }
+            Button("Sort by FID") { model.sortByFID() }
+            Button("Complement VCV aliases") { model.complementAliases() }
+            Button("Complement VCV aliases (otro oto.ini)…") { importTarget = .complement }
+            Button("Complement を / ぢ / づ") { model.complementWo() }
+            Divider()
+            Button("Merge another oto.ini…") { importTarget = .merge }
+            Button("Pick up voices for a .ust…") { showUst = true }
+            Divider()
+            Button("Cut blank (F9)…") { confirmCut = true }
+            Button("Trim wav files…") { showTrim = true }
+            Button("Convert all wavs to mono") { model.convertMonoAll() }
+            Button("Remove DC from all wavs") { model.removeDCAll() }
+            Button("Add \"_\" to wav names") { model.addUnderscore(whole: false) }
+            Button("Add \"_\" to wav names and related files") { model.addUnderscore(whole: true) }
+        } label: {
+            Label("Tools", systemImage: "wrench.and.screwdriver")
         }
     }
 
