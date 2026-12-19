@@ -11,6 +11,7 @@ struct ContentView: View {
     @State private var showSearch = false
     @State private var showAliasTool = false
     @State private var showTrim = false
+    @State private var showVolume = false
     @State private var showUst = false
     @State private var importTarget: ImportTarget? = nil
     @State private var confirmCut = false
@@ -176,6 +177,20 @@ struct ContentView: View {
             }
             .keyboardShortcut(.space, modifiers: [])
             .disabled(model.sound == nil)
+        case "volume":
+            Button { showVolume = true } label: {
+                Label(model.prefs.playbackGainDB > 0 ? "+\(Int(model.prefs.playbackGainDB)) dB" : "Volumen", systemImage: "speaker.wave.2")
+            }
+            .popover(isPresented: $showVolume) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Volumen de escucha: +\(Int(model.prefs.playbackGainDB)) dB").font(.headline)
+                    Slider(value: $model.prefs.playbackGainDB, in: 0...24, step: 1)
+                    Text("Solo sube lo que oyes; no modifica los wavs ni el análisis. Aplica a la siguiente reproducción.")
+                        .font(.footnote).foregroundColor(.secondary)
+                    Button("0 dB") { model.prefs.playbackGainDB = 0 }
+                }
+                .padding().frame(width: 320)
+            }
         case "range":
             Menu {
                 ForEach(0..<model.presets.count, id: \.self) { i in

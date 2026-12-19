@@ -122,6 +122,7 @@ struct SettingsView: View {
     private var audioSection: some View {
         Section("Audio y botones") {
             Toggle("Mezclar con la música de otras apps (no pausarla al reproducir)", isOn: $model.prefs.mixWithOthers)
+            Stepper("Volumen de escucha: +\(Int(model.prefs.playbackGainDB)) dB", value: $model.prefs.playbackGainDB, in: 0...24, step: 1)
             NavigationLink("Orden de los botones de la barra") { ToolbarOrderView(model: model) }
         }
     }
@@ -160,7 +161,7 @@ struct ToolbarOrderView: View {
     private static let names: [String: String] = [
         "open": "Abrir", "recents": "Recientes", "save": "Guardar", "edit": "Edit (menú)", "tools": "Tools (menú)",
         "lock": "Solo Left Blank (candado)", "hide": "Ocultar tabla", "undo": "Deshacer", "redo": "Rehacer",
-        "play": "Reproducir / Parar", "range": "Rango de reproducción", "f8": "F8 (timing)", "prev": "Fila anterior",
+        "play": "Reproducir / Parar", "volume": "Volumen de escucha", "range": "Rango de reproducción", "f8": "F8 (timing)", "prev": "Fila anterior",
         "next": "Fila siguiente", "zoomOut": "Alejar", "zoomIn": "Acercar", "fit": "Ajustar al ancho", "settings": "Ajustes (engranaje)"
     ]
 

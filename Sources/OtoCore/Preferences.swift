@@ -33,6 +33,7 @@ public struct Preferences: Codable, Equatable {
 
     // — Vista —
     public var showWhole: Bool = true
+    public var playbackGainDB: Double = 0    // 0...24 dB, solo al escuchar; no toca los wavs
     public var mixWithOthers: Bool = true    // no pausar la música de otras apps al reproducir
     public var toolbarOrder: [String] = []   // vacío = orden por defecto
     public var lockOthers: Bool = false      // solo se puede arrastrar Left Blank (S)

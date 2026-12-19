@@ -251,3 +251,20 @@ final class ToolbarLayoutTests: XCTestCase {
         XCTAssertEqual(q.toolbarOrder, ["settings", "open"])
     }
 }
+
+final class GainTests: XCTestCase {
+    func testGain() {
+        XCTAssertEqual(ToolbarLayout.gain(db: 0), 1)
+        XCTAssertEqual(ToolbarLayout.gain(db: 20), 10, accuracy: 1e-4)
+        XCTAssertEqual(ToolbarLayout.gain(db: 99), ToolbarLayout.gain(db: 24))
+        XCTAssertEqual(ToolbarLayout.gain(db: -5), 1)
+        let x: [Float] = [0.1, -0.1, 0.5, -1]
+        XCTAssertEqual(ToolbarLayout.applyGain(x, 1), x)
+        let y = ToolbarLayout.applyGain(x, 4)
+        XCTAssertEqual(y[0], 0.4, accuracy: 1e-6)
+        XCTAssertEqual(y[1], -0.4, accuracy: 1e-6)
+        XCTAssertLessThanOrEqual(y[2], 1); XCTAssertGreaterThan(y[2], 0.9)
+        XCTAssertGreaterThanOrEqual(y[3], -1); XCTAssertLessThan(y[3], -0.9)
+        XCTAssertEqual(x[2], 0.5)      // la entrada no se modifica
+    }
+}

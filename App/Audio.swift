@@ -89,8 +89,10 @@ final class AudioPlayer {
         let fmt = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!
         guard let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(n)) else { return }
         buf.frameLength = AVAudioFrameCount(n)
-        samples.withUnsafeBufferPointer { src in
-            buf.floatChannelData![0].update(from: src.baseAddress! + a, count: n)
+        let g = ToolbarLayout.gain(db: PrefsStore.load().playbackGainDB)
+        let slice = ToolbarLayout.applyGain(Array(samples[a..<b]), g)   // copia: el wav y el análisis no cambian
+        slice.withUnsafeBufferPointer { src in
+            buf.floatChannelData![0].update(from: src.baseAddress!, count: n)
         }
         token += 1
         let t = token
