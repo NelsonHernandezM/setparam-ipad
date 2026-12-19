@@ -19,6 +19,7 @@ struct SettingsView: View {
                 uttTiming
                 files
                 view
+                analysis
                 Section {
                     Button("Restaurar valores por defecto de la app", role: .destructive) { model.prefs = Preferences() }
                     Text("Por defecto: reproducción = Ctrl+F5, Right Blank desde Left Blank y posiciones relativas al mover Left Blank. El resto, valores originales de SetParam 4.0-b170506.")
@@ -113,6 +114,34 @@ struct SettingsView: View {
             }
             if model.prefs.timeUnitBar {
                 Stepper("BPM: \(Int(model.prefs.bpm))", value: $model.prefs.bpm, in: 20...400)
+            }
+        }
+    }
+
+    private var analysis: some View {
+        Group {
+            Section("Espectrograma / potencia / F0") {
+                Toggle("Mostrar espectrograma", isOn: $model.prefs.showSpec)
+                Toggle("Mostrar potencia", isOn: $model.prefs.showPow)
+                Toggle("Mostrar F0", isOn: $model.prefs.showF0)
+                Text("En iPad el F0 se calcula con un estimador propio (YIN) en lugar de ESPS; los valores pueden diferir un poco del original.")
+                    .font(.footnote).foregroundColor(.secondary)
+            }
+            Section("Espectrograma") {
+                Stepper("Frecuencia máxima: \(model.prefs.specTopFreq) Hz", value: $model.prefs.specTopFreq, in: 1000...24000, step: 500)
+                Picker("Longitud FFT", selection: $model.prefs.specFFTLen) { ForEach([128, 256, 512, 1024, 2048], id: \.self) { Text("\($0)").tag($0) } }
+                Picker("Longitud de ventana", selection: $model.prefs.specWinLen) { ForEach([32, 64, 128, 256, 512, 1024], id: \.self) { Text("\($0)").tag($0) } }
+                Picker("Ventana", selection: $model.prefs.specWindow) { ForEach(["Hamming", "Hanning", "Bartlett", "Blackman", "Rectangle"], id: \.self) { Text($0).tag($0) } }
+                Picker("Mapa de color", selection: $model.prefs.specColorMap) { Text("grey").tag("grey"); Text("color").tag("color") }
+                Stepper("Contraste: \(model.prefs.specContrast)", value: $model.prefs.specContrast, in: -40...40, step: 5)
+                Stepper("Brillo: \(model.prefs.specBrightness)", value: $model.prefs.specBrightness, in: -50...50, step: 5)
+            }
+            Section("F0") {
+                Stepper("F0 mínimo: \(Int(model.prefs.f0Min)) Hz", value: $model.prefs.f0Min, in: 30...400, step: 10)
+                Stepper("F0 máximo: \(Int(model.prefs.f0Max)) Hz", value: $model.prefs.f0Max, in: 200...1500, step: 50)
+                Stepper("Rango mostrado mín.: \(Int(model.prefs.f0ShowMin)) Hz", value: $model.prefs.f0ShowMin, in: 30...400, step: 10)
+                Stepper("Rango mostrado máx.: \(Int(model.prefs.f0ShowMax)) Hz", value: $model.prefs.f0ShowMax, in: 100...1500, step: 50)
+                Picker("Unidad", selection: $model.prefs.f0Unit) { Text("semitone").tag("semitone"); Text("Hz").tag("Hz") }
             }
         }
     }

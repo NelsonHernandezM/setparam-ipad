@@ -160,3 +160,68 @@ final class H6Tests: XCTestCase {
         XCTAssertEqual(base.serialize(), "a.wav=a,9,9,9,9,9\na.wav=a2,8,8,8,8,8\nb.wav=b,2,2,2,2,2\nc.wav=c,3,3,3,3,3\n")
     }
 }
+
+final class H7Tests: XCTestCase {
+    private func sine(_ hz: Double, rate: Double, n: Int, amp: Double = 0.5) -> [Float] {
+        (0..<n).map { Float(amp * sin(2 * Double.pi * hz * Double($0) / rate)) }
+    }
+
+    func testFFTPeakBin() {
+        var re = (0..<64).map { cos(2 * Double.pi * 8 * Double($0) / 64) }
+        var im = [Double](repeating: 0, count: 64)
+        Analysis.fft(&re, &im)
+        let mag = (0..<32).map { hypot(re[$0], im[$0]) }
+        XCTAssertEqual(mag.firstIndex(of: mag.max()!), 8)
+        XCTAssertEqual(mag[8], 32, accuracy: 1e-9)
+        XCTAssertLessThan(mag[3], 1e-9)
+    }
+
+    func testWindowsEndpoints() {
+        let h = Analysis.window(.hanning, length: 9)
+        XCTAssertEqual(h[0], 0, accuracy: 1e-12); XCTAssertEqual(h[4], 1, accuracy: 1e-12)
+        let m = Analysis.window(.hamming, length: 9)
+        XCTAssertEqual(m[0], 0.08, accuracy: 1e-12)
+        XCTAssertEqual(Analysis.kind("Hanning"), .hanning)
+    }
+
+    func testSpectrogramPeakAtSineFrequency() {
+        let rate = 16000.0
+        let x = sine(2000, rate: rate, n: 4000)
+        let sp = Analysis.spectrogram(x, rate: rate, fftLen: 512, winLen: 256, window: .hamming, preemph: 0, topFreq: 8000, hop: 160)!
+        XCTAssertEqual(sp.bins, 256)
+        let mid = sp.frames / 2
+        let row = Array(sp.db[(mid * sp.bins)..<((mid + 1) * sp.bins)])
+        let peak = row.firstIndex(of: row.max()!)!
+        XCTAssertEqual(Double(peak) * sp.binHz, 2000, accuracy: sp.binHz)
+        let top4k = Analysis.spectrogram(x, rate: rate, fftLen: 512, winLen: 256, window: .hamming, preemph: 0, topFreq: 4000, hop: 160)!
+        XCTAssertEqual(top4k.bins, 128)
+    }
+
+    func testPowerOfSine() {
+        let rate = 8000.0
+        let t = Analysis.power(sine(500, rate: rate, n: 8000), rate: rate, frameLength: 0.02, windowLength: 0.02, window: .hanning, preemph: 0)
+        // media de x² = 0.125 -> -9.03 dB
+        XCTAssertEqual(t.values[10]!, 10 * log10(0.125), accuracy: 0.5)
+        XCTAssertEqual(t.step, 0.02, accuracy: 1e-12)
+        let z = Analysis.power([Float](repeating: 0, count: 800), rate: rate, frameLength: 0.02, windowLength: 0.02, window: .hanning, preemph: 0)
+        XCTAssertEqual(z.values[1]!, -120, accuracy: 1e-9)
+    }
+
+    func testF0TrackSineAndSilence() {
+        let rate = 16000.0
+        let x = sine(200, rate: rate, n: 8000) + [Float](repeating: 0, count: 8000)
+        let t = Analysis.f0(x, rate: rate, frameLength: 0.01, windowLength: 0.01, fmin: 60, fmax: 800)
+        XCTAssertEqual(t.values[10] ?? 0, 200, accuracy: 3)
+        XCTAssertEqual(t.values[40] ?? 0, 200, accuracy: 3)
+        XCTAssertNil(t.values[t.values.count - 5])
+    }
+
+    func testF0PositionAndIntensity() {
+        XCTAssertEqual(Analysis.f0Position(120, unit: "semitone", showMin: 60, showMax: 240), 0.5, accuracy: 1e-9)
+        XCTAssertEqual(Analysis.f0Position(150, unit: "Hz", showMin: 100, showMax: 200), 0.5, accuracy: 1e-9)
+        XCTAssertEqual(Analysis.f0Position(0, unit: "Hz", showMin: 100, showMax: 200), 0)
+        XCTAssertEqual(Analysis.specIntensity(db: -10, maxDB: -10, contrast: 0, brightness: 0), 1)
+        XCTAssertEqual(Analysis.specIntensity(db: -100, maxDB: -10, contrast: 0, brightness: 0), 0)
+        XCTAssertEqual(Analysis.specIntensity(db: -50, maxDB: -10, contrast: 0, brightness: 0), 0.5, accuracy: 1e-6)
+    }
+}

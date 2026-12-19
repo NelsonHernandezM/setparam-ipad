@@ -98,6 +98,7 @@ struct ContentView: View {
             toolbar
             WaveformView(model: model, vp: vp)
                 .frame(minHeight: 220)
+            AnalysisPanels(model: model, vp: vp)
             paramFields
             ParamTableView(model: model)
                 .frame(minHeight: 150, maxHeight: 280)
