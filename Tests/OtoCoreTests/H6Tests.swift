@@ -1,4 +1,4 @@
-import XCTest
+﻿import XCTest
 @testable import OtoCore
 
 final class H6Tests: XCTestCase {
@@ -223,7 +223,7 @@ final class H7Tests: XCTestCase {
         XCTAssertEqual(Analysis.specIntensity(db: -10, maxDB: -10, contrast: 0, brightness: 0), 1)
         XCTAssertEqual(Analysis.specIntensity(db: -100, maxDB: -10, contrast: 0, brightness: 0), 0)
         XCTAssertEqual(Analysis.specIntensity(db: -45, maxDB: -10, contrast: 0, brightness: 0), 0.5, accuracy: 1e-6)
-        XCTAssertEqual(Analysis.specIntensity(db: -45, maxDB: -10, contrast: 50, brightness: 0), 0.25, accuracy: 1e-6)   // rango 35 dB
+        XCTAssertEqual(Analysis.specIntensity(db: -36.25, maxDB: -10, contrast: 50, brightness: 0), 0.25, accuracy: 1e-6)   // rango 35 dB
         XCTAssertEqual(Analysis.specIntensity(db: -45, maxDB: -10, contrast: 0, brightness: 20), 0.6, accuracy: 1e-6)
         let g = Analysis.colorMap("grey", 1); XCTAssertEqual(g.r, 0)
         let c0 = Analysis.colorMap("color1", 0); XCTAssertEqual(c0.b, 0); XCTAssertEqual(c0.r, 0)
