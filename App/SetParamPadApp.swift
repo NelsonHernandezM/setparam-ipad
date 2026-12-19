@@ -5,7 +5,7 @@ import OtoCore
 struct SetParamPadApp: App {
     var body: some Scene {
         WindowGroup {
-            Text("SetParam Pad — \(OtoCore.referenceVersion)")
+            Text("SetParam Pad — \("setParam 4.0-b170506")")
                 .padding()
         }
     }
